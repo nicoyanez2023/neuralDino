@@ -60,7 +60,7 @@ footer{color:var(--muted);text-align:center;padding:0 0 24px;font-size:12px}
 <body>
 <header>
   <h1>Neural<span>Dino</span></h1>
-  <div class="sub">Neuroevolución en tiempo real: una población de dinosaurios o pájaros aprende a esquivar obstáculos, época tras época.</div>
+  <div class="sub">Neuroevolución en tiempo real: una población de dinosaurios, pájaros o coches aprende a superar obstáculos, época tras época.</div>
 </header>
 
 <main class="layout">
@@ -95,7 +95,7 @@ footer{color:var(--muted);text-align:center;padding:0 0 24px;font-size:12px}
 
     <div class="card explain">
       <h3>¿Cómo funciona?</h3>
-      Cada agente (dinosaurio o pájaro) está controlado por una red neuronal. Todos los agentes de una época juegan en la <b>misma pista</b>; cuando mueren todos, su
+      Cada agente (dinosaurio, pájaro o coche) está controlado por una red neuronal. Todos los agentes de una época juegan en la <b>misma pista</b>; cuando mueren todos, su
       <i>fitness</i> (distancia recorrida) se usa para crear la siguiente generación con el algoritmo seleccionado.
       <div id="gameExplain"></div>
       <h4>Algoritmos disponibles</h4>
@@ -285,6 +285,78 @@ class Bird {
     this.y += this.vy;
   }
   hits(p){ const r = BIRD_R * 0.8; return BIRD_X + r > p.x && BIRD_X - r < p.x + p.w && (this.y - r < p.top || this.y + r > p.bot); }
+}
+
+/* ---------- Juego 3: coches en un circuito (vista cenital, sensores de rayos) ---------- */
+const CW = 900, CH = 500, TRACK_HW = 30, CAR_R = 7, RAY_LEN = 220, RAY_WIN = 26;
+const RAY_ANG = [-1.1, -0.5, 0, 0.5, 1.1];
+const TRACK_BASE = [[120, 90], [420, 70], [560, 160], [700, 70], [820, 120], [830, 300], [700, 420], [540, 320], [400, 430], [160, 420], [80, 300], [170, 220]];
+function buildTrack(rng){
+  const P = TRACK_BASE.map(([x, y]) => [x + (rng() - 0.5) * 40, y + (rng() - 0.5) * 40]);
+  const n = P.length, SUB = 22, pts = [];
+  for (let i = 0; i < n; i++){
+    const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
+    for (let s = 0; s < SUB; s++){
+      const t = s / SUB, t2 = t * t, t3 = t2 * t;
+      const cr = k => 0.5 * (2 * p1[k] + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3);
+      pts.push([cr(0), cr(1)]);
+    }
+  }
+  const m = pts.length, s = new Float64Array(m), tx = new Float64Array(m), ty = new Float64Array(m), inL = [], outL = [];
+  let L = 0;
+  for (let i = 0; i < m; i++){
+    if (i) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    s[i] = L;
+    const a = pts[(i - 1 + m) % m], b = pts[(i + 1) % m], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    tx[i] = (b[0] - a[0]) / len; ty[i] = (b[1] - a[1]) / len;
+    inL.push([pts[i][0] - ty[i] * TRACK_HW, pts[i][1] + tx[i] * TRACK_HW]);
+    outL.push([pts[i][0] + ty[i] * TRACK_HW, pts[i][1] - tx[i] * TRACK_HW]);
+  }
+  L += Math.hypot(pts[0][0] - pts[m - 1][0], pts[0][1] - pts[m - 1][1]);
+  return { pts, s, L, tx, ty, inL, outL, m };
+}
+function raySeg(ox, oy, dx, dy, ax, ay, bx, by){
+  const ex = bx - ax, ey = by - ay, den = dx * ey - dy * ex;
+  if (Math.abs(den) < 1e-9) return Infinity;
+  const t = ((ax - ox) * ey - (ay - oy) * ex) / den, u = ((ax - ox) * dy - (ay - oy) * dx) / den;
+  return t >= 0 && u >= 0 && u <= 1 ? t : Infinity;
+}
+function segDist(px, py, a, b){
+  const ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey || 1;
+  const t = clamp(((px - a[0]) * ex + (py - a[1]) * ey) / l2, 0, 1);
+  return Math.hypot(px - a[0] - t * ex, py - a[1] - t * ey);
+}
+class CarWorld {
+  constructor(seed){ this.rng = mulberry32(seed); this.track = buildTrack(this.rng); this.tick = 0; this.speed = 0; this._sp = 0; this.best = 0; this.dist = 0; }
+  get score(){ return Math.floor(this.best / 10); }
+  step(){ this.tick++; this.speed = this._sp; this._sp = 0; }
+}
+class Car {
+  constructor(i, w){
+    const T = w.track; this.i = i; this.w = w;
+    this.x = T.pts[0][0]; this.y = T.pts[0][1]; this.a = Math.atan2(T.ty[0], T.tx[0]); this.v = 2;
+    this.idx = 0; this.lap = 0; this.prog = 0; this.maxProg = 0; this.stale = 0; this.off = false;
+    this.alive = true; this.fitness = 0; this.rays = new Float64Array(RAY_ANG.length).fill(1);
+  }
+  act(steer, thr){
+    this.v = clamp(this.v + (thr - 0.5) * 0.3 - this.v * 0.012, 1.2, 7);
+    this.a += (steer - 0.5) * 2 * 0.075 * Math.min(1, this.v / 2.5);
+    this.x += Math.cos(this.a) * this.v; this.y += Math.sin(this.a) * this.v;
+    const w = this.w, T = w.track, m = T.m;
+    let best = this.idx, bd = Infinity;
+    for (let k = -8; k <= 8; k++){
+      const j = (this.idx + k + m) % m, dx = T.pts[j][0] - this.x, dy = T.pts[j][1] - this.y, d2 = dx * dx + dy * dy;
+      if (d2 < bd){ bd = d2; best = j; }
+    }
+    if (best < this.idx - m / 2) this.lap++; else if (best > this.idx + m / 2) this.lap--;
+    this.idx = best;
+    const ds = Math.min(segDist(this.x, this.y, T.pts[(best - 1 + m) % m], T.pts[best]), segDist(this.x, this.y, T.pts[best], T.pts[(best + 1) % m]));
+    this.off = ds > TRACK_HW - CAR_R * 0.6;
+    this.prog = this.lap * T.L + T.s[best];
+    if (this.prog > this.maxProg + 0.5){ this.maxProg = this.prog; this.stale = 0; } else this.stale++;
+    if (this.maxProg > w.best){ w.best = this.maxProg; w.dist = w.best; }
+    if (this.v > w._sp) w._sp = this.v;
+  }
 }
 
 /* ============================ Red neuronal fija (MLP) ============================ */
@@ -765,7 +837,7 @@ function restart(){
 function startGen(){
   const seed = S.sameTrack ? 1337 : (S.baseSeed + S.gen * 7919) >>> 0;
   S.world = new GAME.World(seed);
-  S.dinos = S.algo.brains.map((b, i) => new GAME.Agent(i));
+  S.dinos = S.algo.brains.map((b, i) => new GAME.Agent(i, S.world));
   S.alive = S.dinos.length; S.ghosts = [];
 }
 function tick(){
@@ -777,14 +849,14 @@ function tick(){
     G.control(d, brains[d.i].activate(inp));
     if (G.dead(w, d, up)){
       d.alive = false; d.fitness = G.fitness(w, d); S.alive--;
-      if (S.ghosts.length < 80) S.ghosts.push({ x: G.agentX, y: d.y, vy: d.vy, duck: d.duck, i: d.i });
+      if (S.ghosts.length < 80) S.ghosts.push(G.ghost ? G.ghost(d) : { x: G.agentX, y: d.y, vy: d.vy, duck: d.duck, i: d.i });
     }
   }
   if (S.ghosts.length){
-    for (const g of S.ghosts){ g.x -= w.speed; if (G.ghostFall){ g.vy = Math.min(12, g.vy + 0.6); g.y += g.vy; } }
+    for (const g of S.ghosts){ if (!G.ghostStatic) g.x -= w.speed; if (G.ghostFall){ g.vy = Math.min(12, g.vy + 0.6); g.y += g.vy; } }
     if (S.ghosts[0].x < -70) S.ghosts = S.ghosts.filter(g => g.x > -70);
   }
-  if (S.cap > 0 && w.score >= S.cap && S.alive > 0) killAll();
+  if (S.alive > 0 && ((S.cap > 0 && w.score >= S.cap) || (G.maxTicks && w.tick >= G.maxTicks))) killAll();
   if (S.alive === 0) endGen();
 }
 function killAll(){ for (const d of S.dinos) if (d.alive){ d.alive = false; d.fitness = GAME.fitness(S.world, d); } S.alive = 0; }
@@ -807,7 +879,10 @@ function addLogRow(g, best, mean, med, detail){
   const body = $('#logBody'); body.prepend(tr);
   while (body.children.length > 300) body.lastChild.remove();
 }
-function leader(){ for (const d of S.dinos) if (d.alive) return d; return null; }
+function leader(){
+  if (GAME.rankLeader){ let b = null; for (const d of S.dinos) if (d.alive && (!b || d.prog > b.prog)) b = d; return b; }
+  for (const d of S.dinos) if (d.alive) return d; return null;
+}
 
 /* ============================ Dibujo del juego ============================ */
 const gameCv = $('#game'), gctx = gameCv.getContext('2d');
@@ -878,10 +953,19 @@ function drawPillar(ctx, x, w, y0, y1, capAtBottom){
   ctx.fillStyle = '#6d28d9'; ctx.fillRect(x - 5, capAtBottom ? cy + 11 : cy, w + 10, 3);
 }
 
+function drawCar(ctx, x, y, a, col, alpha){
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.rotate(a);
+  ctx.fillStyle = '#0b1022'; ctx.fillRect(-8, -7, 5, 3); ctx.fillRect(-8, 4, 5, 3); ctx.fillRect(4, -7, 5, 3); ctx.fillRect(4, 4, 5, 3);
+  ctx.fillStyle = col; ctx.fillRect(-10, -5, 20, 10);
+  ctx.fillStyle = 'rgba(11,16,34,.75)'; ctx.fillRect(1, -4, 5, 8);
+  ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(9, -4, 2, 2); ctx.fillRect(9, 2, 2, 2);
+  ctx.restore();
+}
+
 /* ============================ Definición de los juegos ============================ */
 const GAMES = {
   dino: {
-    name: 'Dinosaurio — saltar obstáculos', W, H, World, Agent: Dino, agentX: DINO_X, ghostFall: false,
+    name: 'Dinosaurio — saltar obstáculos', W, H, World, Agent: Dino, agentX: DINO_X, ghostFall: false, cap: 5000,
     IN: ['Distancia', 'Ancho', 'Alto', 'Elevación', 'Velocidad', 'Altura', 'Vel. vert.', 'Dist. 2º'],
     OUT: ['Saltar', 'Agachar'],
     explain: `<h4>Entradas de la red (sensores)</h4><ul>
@@ -939,7 +1023,7 @@ const GAMES = {
   },
 
   flappy: {
-    name: 'Pájaro — aletear entre columnas', W: FW, H: FH, World: FlapWorld, Agent: Bird, agentX: BIRD_X, ghostFall: true,
+    name: 'Pájaro — aletear entre columnas', W: FW, H: FH, World: FlapWorld, Agent: Bird, agentX: BIRD_X, ghostFall: true, cap: 5000,
     IN: ['Altura', 'Vel. vert.', 'Dist. columna', 'Borde sup.', 'Borde inf.', 'Hueco sig.'],
     OUT: ['Aletear'],
     explain: `<h4>Entradas de la red (sensores)</h4><ul>
@@ -1017,6 +1101,80 @@ const GAMES = {
       ctx.shadowBlur = 0;
     },
   },
+
+  cars: {
+    name: 'Coches — circuito con sensores', W: CW, H: CH, World: CarWorld, Agent: Car, cap: 0, maxTicks: 2400,
+    ghostStatic: true, rankLeader: true,
+    IN: ['Rayo −63°', 'Rayo −29°', 'Rayo 0°', 'Rayo +29°', 'Rayo +63°', 'Velocidad', 'Rumbo'],
+    OUT: ['Dirección', 'Acelerador'],
+    explain: `<h4>Entradas de la red (sensores)</h4><ul>
+        <li><b>5 rayos</b> (tipo LIDAR) a −63°, −29°, 0°, +29° y +63° que miden la distancia hasta el borde del circuito.</li>
+        <li><b>Velocidad</b> del coche y <b>rumbo</b>: cuánto se desvía su orientación de la dirección de la pista.</li></ul>
+      <h4>Salidas</h4><ul><li><b>Dirección</b> (&lt; 0.5 gira a la izquierda, &gt; 0.5 a la derecha) y <b>acelerador</b> (&gt; 0.5 acelera, &lt; 0.5 frena).
+        El coche muere al salirse de la pista o si deja de avanzar. Cada época dura como máximo 40 s de juego, así que el fitness (distancia recorrida a lo largo del circuito) premia ir rápido;
+        las curvas cambian un poco en cada época salvo que marques “misma pista”.</li></ul>`,
+    prep(){ return null; },
+    senseAgent(w, d, inp){
+      const T = w.track, m = T.m, i0 = d.idx, I = T.inL, O = T.outL;
+      for (let k = 0; k < RAY_ANG.length; k++){
+        const th = d.a + RAY_ANG[k], dx = Math.cos(th), dy = Math.sin(th);
+        let best = RAY_LEN;
+        for (let o = -RAY_WIN; o <= RAY_WIN; o++){
+          const j = (i0 + o + m) % m, j2 = (j + 1) % m;
+          const t1 = raySeg(d.x, d.y, dx, dy, I[j][0], I[j][1], I[j2][0], I[j2][1]); if (t1 < best) best = t1;
+          const t2 = raySeg(d.x, d.y, dx, dy, O[j][0], O[j][1], O[j2][0], O[j2][1]); if (t2 < best) best = t2;
+        }
+        inp[k] = d.rays[k] = best / RAY_LEN;
+      }
+      inp[5] = d.v / 7;
+      inp[6] = Math.cos(d.a) * T.ty[i0] - Math.sin(d.a) * T.tx[i0];
+    },
+    control(d, out){ d.act(out[0], out[1]); },
+    dead(w, d){ return d.off || d.stale > 120; },
+    fitness(w, d){ return Math.max(0.1, d.maxProg / 10); },
+    ghost(d){ return { x: d.x, y: d.y, a: d.a, vy: 0 }; },
+    draw(ctx, w, L, o){
+      const T = w.track, P = T.pts;
+      ctx.fillStyle = '#0a1712'; ctx.fillRect(0, 0, CW, CH);
+      ctx.fillStyle = 'rgba(52,211,153,.07)';
+      for (let x = 10; x < CW; x += 30) for (let y = 10; y < CH; y += 30) ctx.fillRect(x, y, 2, 2);
+      const path = L2 => { ctx.beginPath(); ctx.moveTo(L2[0][0], L2[0][1]); for (let i = 1; i < L2.length; i++) ctx.lineTo(L2[i][0], L2[i][1]); ctx.closePath(); };
+      ctx.lineJoin = 'round';
+      path(P); ctx.strokeStyle = '#1f2937'; ctx.lineWidth = TRACK_HW * 2 + 6; ctx.stroke();
+      ctx.strokeStyle = '#263244'; ctx.lineWidth = TRACK_HW * 2 - 4; ctx.stroke();
+      ctx.setLineDash([14, 12]); ctx.strokeStyle = 'rgba(226,232,240,.18)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+      for (const wall of [T.inL, T.outL]){
+        path(wall); ctx.lineWidth = 3; ctx.strokeStyle = '#e2e8f0'; ctx.stroke();
+        ctx.setLineDash([8, 8]); ctx.strokeStyle = '#ef4444'; ctx.stroke(); ctx.setLineDash([]);
+      }
+      // línea de salida a cuadros
+      const nx = -T.ty[0], ny = T.tx[0];
+      for (let k = -5; k < 5; k++) for (let r = 0; r < 2; r++){
+        ctx.fillStyle = (k + r) % 2 ? '#e2e8f0' : '#0f172a';
+        const cx = P[0][0] + nx * (k * 6 + 3) + T.tx[0] * (r * 6 - 3), cy = P[0][1] + ny * (k * 6 + 3) + T.ty[0] * (r * 6 - 3);
+        ctx.fillRect(cx - 3, cy - 3, 6, 6);
+      }
+      if (!o.onlyL){
+        for (const g of S.ghosts) drawCar(ctx, g.x, g.y, g.a, '#64748b', 0.3);
+        for (const d of S.dinos){ if (d.alive && d !== L) drawCar(ctx, d.x, d.y, d.a, o.col(d.i), o.baseA + 0.15); }
+      }
+      if (!L) return;
+      if (o.sensors){
+        ctx.lineWidth = 1.2;
+        RAY_ANG.forEach((ra, k) => {
+          const len = L.rays[k] * RAY_LEN, ex = L.x + Math.cos(L.a + ra) * len, ey = L.y + Math.sin(L.a + ra) * len;
+          ctx.strokeStyle = `rgba(251,191,36,${0.25 + 0.6 * (1 - L.rays[k])})`;
+          ctx.beginPath(); ctx.moveTo(L.x, L.y); ctx.lineTo(ex, ey); ctx.stroke();
+          ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(ex, ey, 2.5, 0, Math.PI * 2); ctx.fill();
+        });
+      }
+      ctx.shadowColor = o.col(L.i); ctx.shadowBlur = 16;
+      drawCar(ctx, L.x, L.y, L.a, o.col(L.i), 1);
+      ctx.shadowBlur = 0;
+      ctx.font = '600 13px ui-monospace,Consolas,monospace'; ctx.fillStyle = 'rgba(148,163,184,.85)';
+      ctx.fillText(`VUELTA ${Math.max(0, Math.floor(L.prog / T.L)) + 1} · ${(w.tick / 60).toFixed(1)} / ${GAMES.cars.maxTicks / 60} s`, 14, CH - 12);
+    },
+  },
 };
 
 function setGame(key){
@@ -1026,6 +1184,7 @@ function setGame(key){
   S.inp = new Float64Array(N_IN);
   gameCv.style.aspectRatio = `${GAME.W} / ${GAME.H}`;
   $('#gameExplain').innerHTML = GAME.explain;
+  $('#cap').value = S.cap = GAME.cap;
 }
 
 function drawGame(){

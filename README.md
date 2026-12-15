@@ -4,14 +4,15 @@ Juego del dinosaurio que salta obstáculos, controlado por **neuroevolución** y
 Todo está en un único `index.html` autocontenido (sin dependencias ni build).
 
 **▶ Demo en vivo:** https://nicoyanez2023.github.io/neuralDino/
-(modo pájaro: https://nicoyanez2023.github.io/neuralDino/?juego=flappy)
+(modo pájaro: https://nicoyanez2023.github.io/neuralDino/?juego=flappy · modo coches: https://nicoyanez2023.github.io/neuralDino/?juego=cars)
 
 ## Juegos
 
 - **Dinosaurio**: salta cactus y se agacha bajo pájaros (8 sensores, 2 salidas: saltar / agacharse).
 - **Pájaro entre columnas** (estilo flappy): aletea para pasar por los huecos (6 sensores, 1 salida: aletear).
+- **Coches en un circuito** (vista cenital): 5 rayos tipo LIDAR + velocidad + rumbo; salidas: dirección y acelerador. Épocas de 40 s, el circuito varía en cada época.
 
-Se elige en el selector *Juego* o directamente por URL: `?juego=dino` o `?juego=flappy`.
+Se elige en el selector *Juego* o directamente por URL: `?juego=dino`, `?juego=flappy` o `?juego=cars`.
 
 ## Algoritmos seleccionables
 
