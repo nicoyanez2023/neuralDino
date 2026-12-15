@@ -1,0 +1,31 @@
+# NeuralDino 🦖
+
+Juego del dinosaurio que salta obstáculos, controlado por **neuroevolución** y con visualización del entrenamiento época a época.
+Todo está en un único `index.html` autocontenido (sin dependencias ni build).
+
+## Algoritmos seleccionables
+
+| Algoritmo | Qué evoluciona |
+|---|---|
+| **NEAT** (Neuroevolución de Topologías Aumentadas) | Pesos **y** estructura: añade neuronas/conexiones con innovaciones históricas, especiación y fitness compartido |
+| **Algoritmo genético** | Pesos de una red de topología fija (torneo, cruce uniforme/un punto/aritmético, mutación gaussiana, elitismo) |
+| **Estrategias evolutivas** (OpenAI-ES) | Vector central θ actualizado con gradiente estimado por ruido antitético + Adam |
+| **Evolución diferencial** (DE/rand/1/bin) | Vectores de prueba compiten contra sus objetivos en la misma pista |
+| **Enjambre de partículas** (PSO) | Partículas en el espacio de pesos atraídas por su mejor personal y el global |
+| **Escalada estocástica** (1+λ) | Línea base: un padre y λ mutantes |
+
+## Visualización
+
+- Toda la población corriendo a la vez (color por especie/élite), con los sensores del líder.
+- Red neuronal del líder en vivo (activaciones, pesos y señales).
+- Gráfica de fitness (mejor / media / récord) por época.
+- Especiación de NEAT (proporción por especie) o diversidad genética para los demás.
+- Historial de épocas y parámetros ajustables en caliente.
+
+## Publicar en GitHub Pages
+
+1. Sube `index.html` a la rama `main`.
+2. En GitHub: **Settings → Pages → Build and deployment → Source: Deploy from a branch**, rama `main`, carpeta `/ (root)`.
+3. La página quedará en `https://<usuario>.github.io/neuralDino/`.
+
+Para probarla en local basta con abrir `index.html` en el navegador.

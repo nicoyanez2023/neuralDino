@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeuralDino — Neuroevolución en vivo</title>
+<meta name="description" content="Un dinosaurio que aprende a esquivar obstáculos mediante algoritmos genéticos, NEAT, estrategias evolutivas, evolución diferencial y enjambres de partículas.">
+<style>
+:root{--bg:#070b16;--panel:#0f172a;--panel2:#131c33;--line:#1e2a47;--text:#e2e8f0;--muted:#94a3b8;--acc:#5eead4;--acc2:#fbbf24}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 10% -10%,#132042 0,transparent 60%),var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+header{padding:18px 24px 6px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+h1{margin:0;font-size:26px;letter-spacing:-.02em}
+h1 span{color:var(--acc)}
+.sub{color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:16px;padding:10px 24px 24px}
+@media(max-width:1050px){.layout{grid-template-columns:1fr}}
+.stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:650}
+canvas{display:block;width:100%}
+#game{aspect-ratio:900/260;border-radius:10px;background:#0b1022}
+.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin-bottom:12px}
+.chip{background:#0b1224;border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+.chip b{display:block;font-size:19px;font-variant-numeric:tabular-nums;line-height:1.25}
+.chip small{color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.07em}
+.legend{color:var(--muted);font-size:12px;margin-top:8px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:720px){.charts{grid-template-columns:1fr}}
+.row{margin:11px 0}
+.row label{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:#cbd5e1;margin-bottom:4px}
+.row label span{color:var(--acc);font-variant-numeric:tabular-nums}
+.row small{color:var(--muted);font-size:11px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+select,input[type=text],input[type=number]{width:100%;background:#0b1224;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit}
+select:focus,input:focus{outline:2px solid #2dd4bf55;border-color:var(--acc)}
+input:disabled{opacity:.45}
+.btns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+button{background:#1e293b;color:var(--text);border:1px solid #334155;border-radius:9px;padding:9px 6px;font:inherit;font-weight:600;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.primary{background:var(--acc);color:#04211c;border-color:transparent}
+.desc{color:var(--muted);font-size:12.5px;margin:8px 0 2px}
+.checks label{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:13px;cursor:pointer}
+.checks input{accent-color:var(--acc)}
+.sep{border:0;border-top:1px solid var(--line);margin:14px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 8px;text-align:left;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--panel)}
+.logwrap{max-height:250px;overflow:auto}
+#netInfo,#algoInfo{font-size:12.5px;color:#cbd5e1;margin-top:8px}
+.explain{color:#cbd5e1;font-size:13.5px}
+.explain h4{margin:14px 0 4px;color:var(--text)}
+.explain ul{margin:4px 0;padding-left:20px}
+.explain code{background:#0b1224;border:1px solid var(--line);border-radius:5px;padding:0 4px}
+kbd{background:#1e293b;border:1px solid #334155;border-radius:4px;padding:0 5px;font-size:12px}
+footer{color:var(--muted);text-align:center;padding:0 0 24px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Neural<span>Dino</span></h1>
+  <div class="sub">Neuroevolución en tiempo real: una población de dinosaurios aprende a esquivar obstáculos, época tras época.</div>
+</header>
+
+<main class="layout">
+  <section class="stack">
+    <div class="card">
+      <div class="chips">
+        <div class="chip"><small>Época</small><b id="stGen">1</b></div>
+        <div class="chip"><small>Vivos</small><b id="stAlive">0</b></div>
+        <div class="chip"><small>Puntuación</small><b id="stScore">0</b></div>
+        <div class="chip"><small>Mejor época ant.</small><b id="stLast">—</b></div>
+        <div class="chip"><small>Récord</small><b id="stRecord">0</b></div>
+        <div class="chip"><small>Velocidad juego</small><b id="stSpeed">6.0</b></div>
+      </div>
+      <canvas id="game"></canvas>
+      <div class="legend"><span id="dinoLegend"></span><span><kbd>Espacio</kbd> pausa · <kbd>N</kbd> terminar época</span></div>
+    </div>
+
+    <div class="charts">
+      <div class="card"><h3>Fitness por época</h3><canvas id="chartFit"></canvas></div>
+      <div class="card"><h3 id="chart2Title">Especies</h3><canvas id="chart2"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h3>Historial de entrenamiento</h3>
+      <div class="logwrap">
+        <table>
+          <thead><tr><th>Época</th><th>Mejor</th><th>Media</th><th>Mediana</th><th>Detalle</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card explain">
+      <h3>¿Cómo funciona?</h3>
+      Cada dinosaurio está controlado por una red neuronal. Todos los dinos de una época corren en la <b>misma pista</b>; cuando mueren todos, su
+      <i>fitness</i> (distancia recorrida) se usa para crear la siguiente generación con el algoritmo seleccionado.
+      <h4>Entradas de la red (sensores)</h4>
+      <ul>
+        <li><b>Distancia</b> al próximo obstáculo, su <b>ancho</b>, <b>alto</b> y <b>elevación</b> (los pájaros vuelan a tres alturas).</li>
+        <li><b>Velocidad</b> del juego, <b>altura</b> y <b>velocidad vertical</b> del dino, y distancia al <b>segundo</b> obstáculo.</li>
+      </ul>
+      <h4>Salidas</h4>
+      <ul><li><b>Saltar</b> (si &gt; 0.5) y <b>Agacharse</b> (si &gt; 0.5; en el aire acelera la caída).</li></ul>
+      <h4>Algoritmos disponibles</h4>
+      <ul>
+        <li><b>Algoritmo genético</b>: topología fija, pesos como cromosoma, torneo + cruce + mutación + elitismo.</li>
+        <li><b>NEAT</b>: evoluciona pesos <i>y</i> estructura, con innovaciones históricas, especiación y fitness compartido.</li>
+        <li><b>Estrategias evolutivas</b> (OpenAI-ES): gradiente estimado con ruido antitético y optimizador Adam.</li>
+        <li><b>Evolución diferencial</b> (DE/rand/1/bin): vectores de prueba compiten contra sus objetivos.</li>
+        <li><b>Enjambre de partículas</b> (PSO): las redes “vuelan” por el espacio de pesos.</li>
+        <li><b>Escalada estocástica</b> (1+λ): línea base de un solo padre.</li>
+      </ul>
+      En la red del líder: verde = peso positivo, rojo = negativo; el brillo de cada conexión indica la señal que transmite ahora mismo.
+    </div>
+  </section>
+
+  <aside class="stack">
+    <div class="card">
+      <h3>Algoritmo</h3>
+      <select id="algo"></select>
+      <p class="desc" id="algoDesc"></p>
+      <div id="algoInfo"></div>
+      <hr class="sep">
+      <div class="row">
+        <label>Población <span id="popV">150</span></label>
+        <input type="range" id="pop" min="10" max="500" step="10" value="150">
+        <small>Cambiarla reinicia el entrenamiento.</small>
+      </div>
+      <div class="row" id="hiddenRow">
+        <label>Capas ocultas <small>p. ej. “8” o “10,6” (vacío = ninguna)</small></label>
+        <input type="text" id="hidden" value="8">
+      </div>
+      <div id="params"></div>
+      <hr class="sep">
+      <h3>Simulación</h3>
+      <div class="grid2">
+        <div class="row" style="margin:0">
+          <label>Velocidad</label>
+          <select id="speed">
+            <option value="1">1×</option>
+            <option value="2" selected>2×</option>
+            <option value="5">5×</option>
+            <option value="10">10×</option>
+            <option value="25">25×</option>
+            <option value="60">60×</option>
+            <option value="max">Máxima</option>
+          </select>
+        </div>
+        <div class="row" style="margin:0">
+          <label>Límite de puntos</label>
+          <input type="number" id="cap" value="5000" min="0" step="500" title="La época termina al alcanzar esta puntuación (0 = sin límite)">
+        </div>
+      </div>
+      <div class="checks" style="margin-top:8px">
+        <label><input type="checkbox" id="same"> Misma pista en todas las épocas</label>
+        <label><input type="checkbox" id="sensors" checked> Mostrar sensores del líder</label>
+        <label><input type="checkbox" id="onlyLeader"> Mostrar solo al líder</label>
+      </div>
+      <div class="btns">
+        <button id="btnPause" class="primary">Pausa</button>
+        <button id="btnSkip">Terminar época</button>
+        <button id="btnRestart">Reiniciar</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Red neuronal del líder</h3>
+      <canvas id="net"></canvas>
+      <div id="netInfo"></div>
+    </div>
+  </aside>
+</main>
+<footer>NeuralDino · página autocontenida, sin dependencias.</footer>
+
+<script>
+'use strict';
+/* ============================ Utilidades ============================ */
+const $ = s => document.querySelector(s);
+const rand = Math.random;
+const randint = n => Math.floor(Math.random() * n);
+const pick = a => a[randint(a.length)];
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const sigmoid = x => 1 / (1 + Math.exp(-x));
+function gauss(){ let u = 0, v = 0; while (u === 0) u = rand(); while (v === 0) v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function randVec(d, s = 1){ const v = new Float64Array(d); for (let i = 0; i < d; i++) v[i] = gauss() * s; return v; }
+function mutateVec(v, rate, power, ensure){
+  let n = 0;
+  for (let i = 0; i < v.length; i++) if (rand() < rate){ v[i] = rand() < 0.05 ? gauss() : v[i] + gauss() * power; n++; }
+  if (ensure && n === 0 && v.length){ const i = randint(v.length); v[i] += gauss() * power; }
+}
+const spColor = id => id === 0 ? '#5eead4' : `hsl(${(id * 137.508) % 360} 78% 63%)`;
+const fmt = x => Math.round(x).toLocaleString('es');
+
+/* ============================ Juego ============================ */
+const W = 900, H = 260, GROUND_Y = 222, DINO_X = 70;
+const GRAVITY = 0.75, JUMP_V = 13.2, START_SPEED = 6, MAX_SPEED = 15, ACCEL = 0.0012;
+const DINO_W = 40, DINO_H = 46, DUCK_W = 56, DUCK_H = 26;
+const N_IN = 8, N_OUT = 2;
+const IN_LABELS = ['Distancia', 'Ancho', 'Alto', 'Elevación', 'Velocidad', 'Altura', 'Vel. vert.', 'Dist. 2º'];
+const OUT_LABELS = ['Saltar', 'Agachar'];
+
+class World {
+  constructor(seed){ this.rng = mulberry32(seed); this.tick = 0; this.speed = START_SPEED; this.dist = 0; this.obs = []; this.toNext = 350; }
+  get score(){ return Math.floor(this.dist / 10); }
+  step(){
+    this.tick++;
+    this.speed = Math.min(MAX_SPEED, START_SPEED + this.tick * ACCEL);
+    this.dist += this.speed;
+    for (const o of this.obs){ o.x -= this.speed; o.frame++; }
+    while (this.obs.length && this.obs[0].x + this.obs[0].w < -10) this.obs.shift();
+    this.toNext -= this.speed;
+    if (this.toNext <= 0){ const o = this.spawn(); this.obs.push(o); this.toNext = o.w + this.speed * (38 + this.rng() * 55); }
+  }
+  spawn(){
+    const r = this.rng();
+    if (this.score > 250 && r < 0.28){
+      const lv = Math.floor(this.rng() * 3);
+      return { type: 'bird', x: W + 20, w: 42, h: 28, e: [6, 32, 58][lv], frame: 0 };
+    }
+    const big = this.rng() < 0.45;
+    const n = 1 + Math.floor(this.rng() * (this.score < 150 ? 2 : 3));
+    return big ? { type: 'cactus', x: W + 20, w: 24 * n, h: 48, e: 0, n, frame: 0 }
+               : { type: 'cactus', x: W + 20, w: 16 * n, h: 33, e: 0, n, frame: 0 };
+  }
+  upcoming(){ const res = []; for (const o of this.obs){ if (o.x + o.w > DINO_X){ res.push(o); if (res.length === 2) break; } } return res; }
+}
+
+class Dino {
+  constructor(i){ this.i = i; this.y = 0; this.vy = 0; this.duck = false; this.alive = true; this.fitness = 0; }
+  get w(){ return this.duck ? DUCK_W : DINO_W; }
+  get h(){ return this.duck ? DUCK_H : DINO_H; }
+  act(jump, duck){
+    if (this.y <= 0 && this.vy <= 0){
+      if (jump){ this.vy = JUMP_V; this.duck = false; } else this.duck = duck;
+    }
+    if (this.y > 0 || this.vy > 0){
+      this.duck = false;
+      this.vy -= GRAVITY * (duck ? 3 : 1);
+      this.y += this.vy;
+      if (this.y <= 0){ this.y = 0; this.vy = 0; }
+    }
+  }
+  hits(o){
+    const m = 4;
+    return DINO_X + m < o.x + o.w - m && DINO_X + this.w - m > o.x + m &&
+           this.y + m < o.e + o.h - m && this.y + this.h - m > o.e + m;
+  }
+}
+
+/* ============================ Red neuronal fija (MLP) ============================ */
+class MLP {
+  constructor(sizes, w){ this.sizes = sizes; this.w = w; this.acts = sizes.map(n => new Float64Array(n)); }
+  static count(s){ let c = 0; for (let l = 0; l < s.length - 1; l++) c += (s[l] + 1) * s[l + 1]; return c; }
+  activate(inp){
+    const s = this.sizes, w = this.w, A = this.acts, L = s.length - 1; let k = 0;
+    A[0].set(inp);
+    for (let l = 0; l < L; l++){
+      const a = A[l], b = A[l + 1], n = s[l], last = l === L - 1;
+      for (let j = 0; j < s[l + 1]; j++){
+        let z = w[k++];
+        for (let i = 0; i < n; i++) z += a[i] * w[k++];
+        b[j] = last ? sigmoid(z) : Math.tanh(z);
+      }
+    }
+    return A[L];
+  }
+  act(r){ return this.acts[r[0]][r[1]]; }
+  layout(){
+    if (this._lay) return this._lay;
+    const s = this.sizes, nodes = [], edges = [], base = []; let off = 0;
+    s.forEach((n, l) => {
+      base[l] = nodes.length;
+      for (let i = 0; i < n; i++) nodes.push({ col: l, row: i, nrow: n, ref: [l, i],
+        label: l === 0 ? IN_LABELS[i] : l === s.length - 1 ? OUT_LABELS[i] : '',
+        kind: l === 0 ? 'in' : l === s.length - 1 ? 'out' : 'hid' });
+    });
+    for (let l = 0; l < s.length - 1; l++){
+      for (let j = 0; j < s[l + 1]; j++) for (let i = 0; i < s[l]; i++)
+        edges.push({ s: base[l] + i, t: base[l + 1] + j, w: this.w[off + j * (s[l] + 1) + 1 + i], en: true });
+      off += (s[l] + 1) * s[l + 1];
+    }
+    return this._lay = { nodes, edges, cols: s.length };
+  }
+}
+
+/* Base para algoritmos que optimizan un vector de pesos de topología fija */
+class VecBase {
+  setup(cfg){ this.cfg = cfg; this.sizes = [N_IN, ...cfg.hidden, N_OUT]; this.dim = MLP.count(this.sizes); }
+  mk(v){ return new MLP(this.sizes, v); }
+  colorOf(){ return null; }
+  diversity(){
+    const P = this.vectors(), n = P.length; if (n < 2) return 0;
+    let tot = 0;
+    for (let j = 0; j < this.dim; j++){
+      let m = 0; for (let i = 0; i < n; i++) m += P[i][j]; m /= n;
+      let v = 0; for (let i = 0; i < n; i++){ const d = P[i][j] - m; v += d * d; }
+      tot += Math.sqrt(v / n);
+    }
+    return tot / this.dim;
+  }
+}
+
+/* ---------- 1. Algoritmo genético ---------- */
+class GA extends VecBase {
+  constructor(cfg){ super(); this.setup(cfg); this.pop = Array.from({ length: cfg.pop }, () => randVec(this.dim)); this.ne = 0; this.build(); }
+  build(){ this.brains = this.pop.map(v => this.mk(v)); }
+  vectors(){ return this.pop; }
+  evolve(fit){
+    const c = this.cfg, N = this.pop.length;
+    const idx = [...fit.keys()].sort((a, b) => fit[b] - fit[a]);
+    const ne = Math.min(N, Math.max(c.elitism > 0 ? 1 : 0, Math.round(N * c.elitism)));
+    this.ne = ne;
+    const next = [];
+    for (let i = 0; i < ne; i++) next.push(this.pop[idx[i]].slice());
+    const tour = () => { let b = randint(N); for (let k = 1; k < c.tourn; k++){ const j = randint(N); if (fit[j] > fit[b]) b = j; } return this.pop[b]; };
+    while (next.length < N){
+      const a = tour(), b = tour();
+      const ch = rand() < c.crossRate ? this.cross(a, b, c.crossType) : a.slice();
+      mutateVec(ch, c.mutRate, c.mutPower, false);
+      next.push(ch);
+    }
+    this.pop = next; this.build();
+    return `élite ${ne}`;
+  }
+  cross(a, b, t){
+    const d = a.length, ch = new Float64Array(d);
+    if (t === 'onepoint'){ const p = randint(d); for (let i = 0; i < d; i++) ch[i] = i < p ? a[i] : b[i]; }
+    else if (t === 'arith'){ const r = rand(); for (let i = 0; i < d; i++) ch[i] = r * a[i] + (1 - r) * b[i]; }
+    else for (let i = 0; i < d; i++) ch[i] = rand() < 0.5 ? a[i] : b[i];
+    return ch;
+  }
+  colorOf(i){ return i < this.ne ? '#fbbf24' : null; }
+  info(){ return `Cromosoma de <b>${this.dim}</b> pesos · élite: <b>${this.ne}</b> individuos`; }
+}
+
+/* ---------- 2. Estrategias evolutivas (OpenAI-ES + Adam) ---------- */
+class ES extends VecBase {
+  constructor(cfg){
+    super(); this.setup(cfg);
+    this.theta = randVec(this.dim, 0.5);
+    this.pairs = Math.max(1, Math.floor((cfg.pop - 1) / 2));
+    this.m = new Float64Array(this.dim); this.v = new Float64Array(this.dim); this.t = 0;
+    this.build();
+  }
+  build(){
+    const s = this.cfg.sigma; this.sUsed = s; this.eps = [];
+    const P = [this.theta.slice()];
+    for (let k = 0; k < this.pairs; k++){
+      const e = randVec(this.dim); this.eps.push(e);
+      const a = new Float64Array(this.dim), b = new Float64Array(this.dim);
+      for (let j = 0; j < this.dim; j++){ a[j] = this.theta[j] + s * e[j]; b[j] = this.theta[j] - s * e[j]; }
+      P.push(a, b);
+    }
+    this.pop = P; this.brains = P.map(v => this.mk(v));
+  }
+  vectors(){ return this.pop; }
+  evolve(fit){
+    const n = 2 * this.pairs, f = fit.slice(1);
+    const order = [...f.keys()].sort((a, b) => f[a] - f[b]);
+    const r = new Float64Array(n); order.forEach((k, rank) => r[k] = n > 1 ? rank / (n - 1) - 0.5 : 0);
+    const g = new Float64Array(this.dim);
+    for (let k = 0; k < this.pairs; k++){
+      const w = r[2 * k] - r[2 * k + 1]; if (!w) continue;
+      const e = this.eps[k]; for (let j = 0; j < this.dim; j++) g[j] += w * e[j];
+    }
+    const scale = 1 / (n * this.sUsed), lr = this.cfg.lr, b1 = 0.9, b2 = 0.999; this.t++;
+    for (let j = 0; j < this.dim; j++){
+      const gj = g[j] * scale - 0.005 * this.theta[j];
+      this.m[j] = b1 * this.m[j] + (1 - b1) * gj;
+      this.v[j] = b2 * this.v[j] + (1 - b2) * gj * gj;
+      const mh = this.m[j] / (1 - b1 ** this.t), vh = this.v[j] / (1 - b2 ** this.t);
+      this.theta[j] += lr * mh / (Math.sqrt(vh) + 1e-8);
+    }
+    this.build();
+    return `‖θ‖ ${this.norm().toFixed(2)}`;
+  }
+  norm(){ let s = 0; for (const x of this.theta) s += x * x; return Math.sqrt(s); }
+  colorOf(i){ return i === 0 ? '#fbbf24' : null; }
+  info(){ return `${this.pairs} pares antitéticos · σ=<b>${this.sUsed}</b> · ‖θ‖=<b>${this.norm().toFixed(2)}</b> · ${this.dim} pesos`; }
+}
+
+/* ---------- 3. Evolución diferencial ---------- */
+class DE extends VecBase {
+  constructor(cfg){ super(); this.setup(cfg); this.n = Math.max(4, Math.floor(cfg.pop / 2)); this.X = Array.from({ length: this.n }, () => randVec(this.dim)); this.rep = 0; this.makeTrials(); this.build(); }
+  makeTrials(){
+    const { F, CR } = this.cfg, n = this.n, d = this.dim;
+    this.T = this.X.map((x, i) => {
+      let a, b, c;
+      do a = randint(n); while (a === i);
+      do b = randint(n); while (b === i || b === a);
+      do c = randint(n); while (c === i || c === a || c === b);
+      const A = this.X[a], B = this.X[b], C = this.X[c], y = x.slice(), jr = randint(d);
+      for (let j = 0; j < d; j++) if (j === jr || rand() < CR) y[j] = A[j] + F * (B[j] - C[j]);
+      return y;
+    });
+  }
+  build(){ this.brains = [...this.X, ...this.T].map(v => this.mk(v)); }
+  vectors(){ return this.X; }
+  evolve(fit){
+    let rep = 0;
+    for (let i = 0; i < this.n; i++) if (fit[this.n + i] >= fit[i]){ this.X[i] = this.T[i]; rep++; }
+    this.rep = rep; this.makeTrials(); this.build();
+    return `${rep} reemplazos`;
+  }
+  colorOf(i){ return i < this.n ? '#60a5fa' : '#fb923c'; }
+  info(){ return `<b>${this.n}</b> objetivos + <b>${this.n}</b> pruebas · reemplazos en la última época: <b>${this.rep}</b>`; }
+}
+
+/* ---------- 4. Enjambre de partículas ---------- */
+class PSO extends VecBase {
+  constructor(cfg){
+    super(); this.setup(cfg); const N = cfg.pop;
+    this.X = Array.from({ length: N }, () => randVec(this.dim));
+    this.V = Array.from({ length: N }, () => randVec(this.dim, 0.1));
+    this.P = this.X.map(x => x.slice()); this.pf = new Float64Array(N).fill(-Infinity);
+    this.gi = 0; this.build();
+  }
+  build(){ this.brains = this.X.map(v => this.mk(v.slice())); }
+  vectors(){ return this.X; }
+  evolve(fit){
+    const c = this.cfg, N = this.X.length, d = this.dim, vmax = 2;
+    for (let i = 0; i < N; i++){
+      this.pf[i] *= 0.98; // el mejor personal "envejece": las pistas cambian entre épocas
+      if (fit[i] >= this.pf[i]){ this.pf[i] = fit[i]; this.P[i] = this.X[i].slice(); }
+    }
+    let gi = 0; for (let i = 1; i < N; i++) if (this.pf[i] > this.pf[gi]) gi = i;
+    this.gi = gi; const G = this.P[gi];
+    for (let i = 0; i < N; i++){
+      const x = this.X[i], v = this.V[i], p = this.P[i];
+      for (let j = 0; j < d; j++){
+        v[j] = clamp(c.inertia * v[j] + c.c1 * rand() * (p[j] - x[j]) + c.c2 * rand() * (G[j] - x[j]), -vmax, vmax);
+        x[j] += v[j];
+        if (rand() < c.mutRate) x[j] += gauss() * 0.5;
+      }
+    }
+    this.build();
+    return `g* ${fmt(this.pf[gi])}`;
+  }
+  info(){ return `Mejor posición global (pbest): <b>${fmt(Math.max(0, this.pf[this.gi]))}</b> · ${this.dim} dimensiones`; }
+}
+
+/* ---------- 5. Escalada estocástica (1+λ) ---------- */
+class Hill extends VecBase {
+  constructor(cfg){ super(); this.setup(cfg); this.parent = randVec(this.dim); this.pf = 0; this.impr = 0; this.build(); }
+  build(){
+    const N = this.cfg.pop; this.pop = [this.parent.slice()];
+    for (let i = 1; i < N; i++){ const v = this.parent.slice(); mutateVec(v, this.cfg.mutRate, this.cfg.mutPower, true); this.pop.push(v); }
+    this.brains = this.pop.map(v => this.mk(v));
+  }
+  vectors(){ return this.pop; }
+  evolve(fit){
+    let b = 0; for (let i = 1; i < fit.length; i++) if (fit[i] > fit[b]) b = i;
+    if (b !== 0) this.impr++;
+    this.parent = this.pop[b]; this.pf = fit[b]; this.build();
+    return b !== 0 ? 'nuevo padre' : 'padre se mantiene';
+  }
+  colorOf(i){ return i === 0 ? '#fbbf24' : null; }
+  info(){ return `Fitness del padre: <b>${fmt(this.pf)}</b> · mejoras aceptadas: <b>${this.impr}</b>`; }
+}
+
+/* ============================ NEAT ============================ */
+const N_FIX = N_IN + 1 + N_OUT; // entradas + bias + salidas (ids 0..N_FIX-1)
+
+class NeatNet {
+  constructor(g){
+    this.g = g;
+    const ids = []; for (let i = 0; i < N_FIX; i++) ids.push(i);
+    for (const h of [...g.hidden].sort((a, b) => a - b)) ids.push(h);
+    const idx = new Map(ids.map((id, i) => [id, i])); this.ids = ids; this.idx = idx;
+    const n = ids.length; this.val = new Float64Array(n); this.out = new Float64Array(N_OUT);
+    const inc = ids.map(() => []), adj = ids.map(() => []), deg = new Int32Array(n);
+    for (const c of g.conns.values()){
+      if (!c.en) continue;
+      const a = idx.get(c.a), b = idx.get(c.b); if (a === undefined || b === undefined) continue;
+      inc[b].push(a, c.w); adj[a].push(b); deg[b]++;
+    }
+    const q = [], order = [];
+    for (let i = 0; i < n; i++) if (deg[i] === 0) q.push(i);
+    while (q.length){ const u = q.shift(); order.push(u); for (const v of adj[u]) if (--deg[v] === 0) q.push(v); }
+    if (order.length < n){ const s = new Set(order); for (let i = 0; i < n; i++) if (!s.has(i)) order.push(i); }
+    this.inc = inc;
+    this.order = order.filter(i => i > N_IN);
+    const depth = new Float64Array(n);
+    for (const u of order){
+      if (u <= N_IN) continue;
+      let d = 1; const L = inc[u]; for (let k = 0; k < L.length; k += 2) d = Math.max(d, depth[L[k]] + 1);
+      depth[u] = d;
+    }
+    this.depth = depth;
+  }
+  activate(inp){
+    const v = this.val;
+    for (let i = 0; i < N_IN; i++) v[i] = inp[i];
+    v[N_IN] = 1;
+    for (const u of this.order){
+      const L = this.inc[u]; let z = 0;
+      for (let k = 0; k < L.length; k += 2) z += v[L[k]] * L[k + 1];
+      v[u] = u < N_FIX ? sigmoid(z) : Math.tanh(z);
+    }
+    for (let o = 0; o < N_OUT; o++) this.out[o] = v[N_IN + 1 + o];
+    return this.out;
+  }
+  act(r){ return this.val[r]; }
+  layout(){
+    if (this._lay) return this._lay;
+    const n = this.ids.length; let maxD = 1;
+    for (let i = N_FIX; i < n; i++) maxD = Math.max(maxD, this.depth[i] + 1);
+    const col = new Int32Array(n);
+    for (let i = 0; i < n; i++) col[i] = i <= N_IN ? 0 : i < N_FIX ? maxD : this.depth[i];
+    const cnt = new Array(maxD + 1).fill(0), nodes = [];
+    for (let i = 0; i < n; i++) nodes.push({ col: col[i], row: cnt[col[i]]++, ref: i,
+      label: i < N_IN ? IN_LABELS[i] : i === N_IN ? 'Bias' : i < N_FIX ? OUT_LABELS[i - N_IN - 1] : '',
+      kind: i <= N_IN ? 'in' : i < N_FIX ? 'out' : 'hid' });
+    nodes.forEach(nd => nd.nrow = cnt[nd.col]);
+    const edges = [];
+    for (const c of this.g.conns.values()){
+      const s = this.idx.get(c.a), t = this.idx.get(c.b);
+      if (s !== undefined && t !== undefined) edges.push({ s, t, w: c.w, en: c.en });
+    }
+    return this._lay = { nodes, edges, cols: maxD + 1 };
+  }
+}
+
+class Neat {
+  constructor(cfg){
+    this.cfg = cfg; this.innov = new Map(); this.nextInnov = 0; this.split = new Map(); this.nextNode = N_FIX;
+    this.species = []; this.nextSp = 1; this.thr = cfg.compat; this.spHist = []; this.bestG = null;
+    this.pop = [];
+    for (let i = 0; i < cfg.pop; i++){
+      const g = { conns: new Map(), hidden: new Set(), sp: 0 };
+      for (let a = 0; a <= N_IN; a++) for (let o = 0; o < N_OUT; o++) this.addGene(g, a, N_IN + 1 + o, gauss());
+      this.pop.push(g);
+    }
+    this.build();
+  }
+  build(){ this.brains = this.pop.map(g => new NeatNet(g)); }
+  onParam(k, v){ if (k === 'compat') this.thr = v; }
+  innovOf(a, b){ const k = a * 100000 + b; let v = this.innov.get(k); if (v === undefined){ v = this.nextInnov++; this.innov.set(k, v); } return v; }
+  addGene(g, a, b, w){ const i = this.innovOf(a, b), c = g.conns.get(i); if (c){ c.en = true; c.w = w; } else g.conns.set(i, { i, a, b, w, en: true }); }
+  clone(g){ const c = { conns: new Map(), hidden: new Set(g.hidden), sp: g.sp }; for (const [k, x] of g.conns) c.conns.set(k, { ...x }); return c; }
+  reaches(g, from, to){
+    const adj = new Map();
+    for (const c of g.conns.values()){ if (!adj.has(c.a)) adj.set(c.a, []); adj.get(c.a).push(c.b); }
+    const st = [from], seen = new Set([from]);
+    while (st.length){ const u = st.pop(); if (u === to) return true; for (const v of adj.get(u) || []) if (!seen.has(v)){ seen.add(v); st.push(v); } }
+    return false;
+  }
+  mutAddConn(g){
+    const hid = [...g.hidden], srcs = [], dsts = hid.slice();
+    for (let i = 0; i <= N_IN; i++) srcs.push(i);
+    srcs.push(...hid);
+    for (let o = 0; o < N_OUT; o++) dsts.push(N_IN + 1 + o);
+    for (let t = 0; t < 30; t++){
+      const a = pick(srcs), b = pick(dsts); if (a === b) continue;
+      const k = this.innov.get(a * 100000 + b); if (k !== undefined && g.conns.has(k)) continue;
+      if (this.reaches(g, b, a)) continue; // evitar ciclos: red estrictamente feed-forward
+      this.addGene(g, a, b, gauss()); return;
+    }
+  }
+  mutAddNode(g){
+    const en = [...g.conns.values()].filter(c => c.en); if (!en.length) return;
+    const c = pick(en); c.en = false;
+    let id = this.split.get(c.i);
+    if (id === undefined || g.hidden.has(id)){ const nid = this.nextNode++; if (id === undefined) this.split.set(c.i, nid); id = nid; }
+    g.hidden.add(id);
+    this.addGene(g, c.a, id, 1);
+    this.addGene(g, id, c.b, c.w);
+  }
+  mutate(g){
+    const c = this.cfg;
+    if (rand() < 0.8) for (const x of g.conns.values()) if (rand() < c.mutRate){
+      x.w = rand() < 0.1 ? gauss() * 2 : clamp(x.w + gauss() * c.mutPower, -8, 8);
+    }
+    if (rand() < c.addConn) this.mutAddConn(g);
+    if (rand() < c.addNode) this.mutAddNode(g);
+    if (rand() < 0.01 && g.conns.size){ const x = pick([...g.conns.values()]); x.en = !x.en; }
+  }
+  cross(a, b){ // a es el progenitor más apto: hereda sus genes disjuntos/excedentes
+    const ch = { conns: new Map(), hidden: new Set(a.hidden), sp: a.sp };
+    for (const [k, c1] of a.conns){
+      const c2 = b.conns.get(k);
+      const nc = { ...(c2 && rand() < 0.5 ? c2 : c1) };
+      if (c2 && (!c1.en || !c2.en)) nc.en = rand() > 0.75;
+      ch.conns.set(k, nc);
+    }
+    return ch;
+  }
+  dist(g1, g2){
+    let m = 0, wd = 0, d = 0;
+    for (const [k, c] of g1.conns){ const o = g2.conns.get(k); if (o){ m++; wd += Math.abs(c.w - o.w); } else d++; }
+    for (const k of g2.conns.keys()) if (!g1.conns.has(k)) d++;
+    const n = Math.max(g1.conns.size, g2.conns.size), Nn = n < 20 ? 1 : n;
+    return d / Nn + 0.4 * (m ? wd / m : 0);
+  }
+  evolve(fit){
+    const c = this.cfg, N = c.pop;
+    this.pop.forEach((g, i) => g.fitness = fit[i] + 1);
+    // 1) Especiación
+    for (const s of this.species) s.members = [];
+    for (const g of this.pop){
+      let sp = null;
+      for (const s of this.species) if (this.dist(g, s.rep) < this.thr){ sp = s; break; }
+      if (!sp){ sp = { id: this.nextSp++, rep: g, members: [], bestEver: 0, stale: 0 }; this.species.push(sp); }
+      sp.members.push(g);
+    }
+    this.species = this.species.filter(s => s.members.length);
+    if (this.species.length < c.targetSpecies) this.thr = Math.max(0.3, this.thr - 0.15);
+    else if (this.species.length > c.targetSpecies) this.thr += 0.15;
+    for (const s of this.species){
+      let mx = 0, sum = 0;
+      for (const g of s.members){ mx = Math.max(mx, g.fitness); sum += g.fitness; }
+      s.mean = sum / s.members.length; // fitness compartido
+      if (mx > s.bestEver){ s.bestEver = mx; s.stale = 0; } else s.stale++;
+      s.members.sort((a, b) => b.fitness - a.fitness);
+    }
+    this.spHist.push(this.species.map(s => ({ id: s.id, n: s.members.length })).sort((a, b) => a.id - b.id));
+    let best = this.pop[0]; for (const g of this.pop) if (g.fitness > best.fitness) best = g; this.bestG = best;
+    // 2) Estancamiento
+    this.species.sort((a, b) => b.bestEver - a.bestEver);
+    const surv = this.species.filter((s, i) => i < 2 || s.stale < c.stagnation);
+    // 3) Reparto de descendencia proporcional al fitness compartido
+    const total = surv.reduce((a, s) => a + s.mean, 0);
+    const raw = surv.map(s => total > 0 ? s.mean / total * N : N / surv.length);
+    const cnt = raw.map(Math.floor);
+    const rem = N - cnt.reduce((a, b) => a + b, 0);
+    const fr = raw.map((r, i) => [r - cnt[i], i]).sort((a, b) => b[0] - a[0]);
+    for (let k = 0; k < rem; k++) cnt[fr[k % fr.length][1]]++;
+    // 4) Reproducción
+    const next = [];
+    surv.forEach((s, si) => {
+      let k = cnt[si]; if (k <= 0) return;
+      const champ = this.clone(s.members[0]); champ.sp = s.id; next.push(champ); k--;
+      const par = s.members.slice(0, Math.max(1, Math.ceil(s.members.length * 0.3)));
+      while (k-- > 0){
+        let child;
+        if (par.length === 1 || rand() < 0.25) child = this.clone(pick(par));
+        else {
+          let a = pick(par), b = pick(par);
+          if (rand() < 0.001) b = pick(this.pop);
+          if (b.fitness > a.fitness) [a, b] = [b, a];
+          child = this.cross(a, b);
+        }
+        child.sp = s.id; this.mutate(child); next.push(child);
+      }
+    });
+    surv.forEach(s => s.rep = pick(s.members));
+    this.species = surv; this.pop = next; this.build();
+    return `${this.spHist[this.spHist.length - 1].length} especies · ${best.hidden.size} ocultas`;
+  }
+  colorOf(i){ return spColor(this.pop[i].sp); }
+  info(){
+    const g = this.bestG;
+    const extra = g ? ` · mejor genoma: <b>${g.hidden.size}</b> neuronas ocultas, <b>${[...g.conns.values()].filter(c => c.en).length}</b> conexiones` : '';
+    return `Especies: <b>${Math.max(1, this.species.length)}</b> · umbral δ=<b>${this.thr.toFixed(2)}</b> · innovaciones: <b>${this.nextInnov}</b>${extra}`;
+  }
+}
+
+/* ============================ Registro de algoritmos y parámetros ============================ */
+const ALGOS = {
+  neat: { name: 'NEAT — Neuroevolución de topologías aumentadas', cls: Neat,
+    desc: 'Evoluciona a la vez los pesos y la estructura de la red. Parte de redes mínimas y añade neuronas y conexiones con marcas históricas (innovaciones). La especiación con fitness compartido protege las innovaciones recientes.',
+    legend: 'Color = especie del dino' },
+  ga: { name: 'Algoritmo genético (topología fija)', cls: GA,
+    desc: 'Los pesos de una red de arquitectura fija forman el cromosoma. Selección por torneo, cruce, mutación gaussiana y elitismo.',
+    legend: 'Dorado = élite de la época anterior' },
+  es: { name: 'Estrategias evolutivas (OpenAI-ES)', cls: ES,
+    desc: 'Perturba un vector central θ con ruido gaussiano antitético (θ ± σε), estima el gradiente del fitness por rangos y actualiza θ con Adam.',
+    legend: 'Dorado = vector central θ' },
+  de: { name: 'Evolución diferencial (DE/rand/1/bin)', cls: DE,
+    desc: 'Cada vector objetivo genera un vector de prueba sumando a otro individuo la diferencia escalada de dos más. Objetivo y prueba corren la misma pista y gana el mejor.',
+    legend: 'Azul = objetivos · Naranja = pruebas' },
+  pso: { name: 'Optimización por enjambre de partículas (PSO)', cls: PSO,
+    desc: 'Cada red es una partícula que se desplaza en el espacio de pesos, atraída por su mejor posición personal y por la mejor del enjambre.',
+    legend: 'Todas las partículas del enjambre' },
+  hill: { name: 'Escalada estocástica (1+λ)', cls: Hill,
+    desc: 'Un único padre genera λ mutantes; si alguno lo iguala o supera, lo reemplaza. Sirve como línea base sencilla.',
+    legend: 'Dorado = padre actual' },
+};
+
+const PARAMS = [
+  { k: 'mutRate', label: 'Tasa de mutación', algos: ['ga', 'neat', 'hill', 'pso'], min: 0, max: 1, step: 0.01, def: { ga: 0.1, neat: 0.6, hill: 0.1, pso: 0.01 } },
+  { k: 'mutPower', label: 'Fuerza de mutación', algos: ['ga', 'neat', 'hill'], min: 0.01, max: 2, step: 0.01, def: { ga: 0.5, neat: 0.5, hill: 0.4 } },
+  { k: 'elitism', label: 'Elitismo', algos: ['ga'], min: 0, max: 0.5, step: 0.01, def: 0.05, pct: true },
+  { k: 'crossRate', label: 'Probabilidad de cruce', algos: ['ga'], min: 0, max: 1, step: 0.05, def: 0.7 },
+  { k: 'crossType', label: 'Tipo de cruce', algos: ['ga'], type: 'select', options: [['uniform', 'Uniforme'], ['onepoint', 'Un punto'], ['arith', 'Aritmético']], def: 'uniform' },
+  { k: 'tourn', label: 'Tamaño del torneo', algos: ['ga'], min: 2, max: 10, step: 1, def: 3 },
+  { k: 'addNode', label: 'Prob. añadir neurona', algos: ['neat'], min: 0, max: 0.3, step: 0.005, def: 0.03 },
+  { k: 'addConn', label: 'Prob. añadir conexión', algos: ['neat'], min: 0, max: 0.5, step: 0.01, def: 0.08 },
+  { k: 'compat', label: 'Umbral de compatibilidad δ', algos: ['neat'], min: 0.3, max: 6, step: 0.05, def: 1.2 },
+  { k: 'targetSpecies', label: 'Especies objetivo', algos: ['neat'], min: 1, max: 20, step: 1, def: 6 },
+  { k: 'stagnation', label: 'Estancamiento máx. (épocas)', algos: ['neat'], min: 3, max: 50, step: 1, def: 15 },
+  { k: 'sigma', label: 'Ruido σ', algos: ['es'], min: 0.01, max: 1, step: 0.01, def: 0.1 },
+  { k: 'lr', label: 'Tasa de aprendizaje (Adam)', algos: ['es'], min: 0.001, max: 0.3, step: 0.001, def: 0.05 },
+  { k: 'F', label: 'Factor diferencial F', algos: ['de'], min: 0.1, max: 2, step: 0.05, def: 0.6 },
+  { k: 'CR', label: 'Prob. de recombinación CR', algos: ['de'], min: 0, max: 1, step: 0.05, def: 0.9 },
+  { k: 'inertia', label: 'Inercia w', algos: ['pso'], min: 0, max: 1.2, step: 0.01, def: 0.72 },
+  { k: 'c1', label: 'Coef. cognitivo c₁', algos: ['pso'], min: 0, max: 3, step: 0.05, def: 1.5 },
+  { k: 'c2', label: 'Coef. social c₂', algos: ['pso'], min: 0, max: 3, step: 0.05, def: 1.5 },
+];
+const cfgs = {};
+for (const a in ALGOS){
+  cfgs[a] = {};
+  for (const p of PARAMS) if (p.algos.includes(a)) cfgs[a][p.k] = typeof p.def === 'object' ? p.def[a] : p.def;
+}
+
+/* ============================ Estado de la simulación ============================ */
+const S = { key: 'neat', algo: null, world: null, dinos: [], gen: 1, record: 0, hist: [], divHist: [], rows: [],
+  paused: false, speed: 2, cap: 5000, sameTrack: false, baseSeed: 0, alive: 0, ghosts: [], chartsDirty: true,
+  inp: new Float64Array(N_IN), lastBest: null };
+
+function parseHidden(){
+  return $('#hidden').value.split(/[,;\s]+/).filter(Boolean).map(Number).filter(n => Number.isFinite(n) && n >= 1).map(n => Math.min(64, Math.round(n))).slice(0, 4);
+}
+function restart(){
+  S.key = $('#algo').value;
+  const cfg = cfgs[S.key];
+  cfg.pop = +$('#pop').value; cfg.hidden = parseHidden();
+  S.algo = new ALGOS[S.key].cls(cfg);
+  S.gen = 1; S.record = 0; S.hist = []; S.divHist = []; S.lastBest = null;
+  S.baseSeed = randint(1e9);
+  $('#logBody').innerHTML = '';
+  S.chartsDirty = true;
+  startGen();
+}
+function startGen(){
+  const seed = S.sameTrack ? 1337 : (S.baseSeed + S.gen * 7919) >>> 0;
+  S.world = new World(seed);
+  S.dinos = S.algo.brains.map((b, i) => new Dino(i));
+  S.alive = S.dinos.length; S.ghosts = [];
+}
+function tick(){
+  const w = S.world; w.step();
+  const up = w.upcoming(), o1 = up[0], o2 = up[1], inp = S.inp, rx = DINO_X + DINO_W;
+  inp[0] = o1 ? clamp((o1.x - rx) / 600, -0.2, 1) : 1;
+  inp[1] = o1 ? o1.w / 80 : 0;
+  inp[2] = o1 ? o1.h / 50 : 0;
+  inp[3] = o1 ? o1.e / 60 : 0;
+  inp[4] = (w.speed - START_SPEED) / (MAX_SPEED - START_SPEED);
+  inp[7] = o2 ? clamp((o2.x - rx) / 900, 0, 1) : 1;
+  const brains = S.algo.brains;
+  for (const d of S.dinos){
+    if (!d.alive) continue;
+    inp[5] = d.y / 120; inp[6] = d.vy / 14;
+    const out = brains[d.i].activate(inp);
+    const j = out[0] > 0.5;
+    d.act(j, !j && out[1] > 0.5);
+    if ((o1 && d.hits(o1)) || (o2 && d.hits(o2))){
+      d.alive = false; d.fitness = w.dist / 10; S.alive--;
+      if (S.ghosts.length < 80) S.ghosts.push({ x: DINO_X, y: d.y, duck: d.duck, i: d.i });
+    }
+  }
+  if (S.ghosts.length){ for (const g of S.ghosts) g.x -= w.speed; if (S.ghosts[0].x < -70) S.ghosts = S.ghosts.filter(g => g.x > -70); }
+  if (S.cap > 0 && w.score >= S.cap && S.alive > 0) killAll();
+  if (S.alive === 0) endGen();
+}
+function killAll(){ for (const d of S.dinos) if (d.alive){ d.alive = false; d.fitness = S.world.dist / 10; } S.alive = 0; }
+function endGen(){
+  const fits = S.dinos.map(d => d.fitness), n = fits.length;
+  let best = 0, sum = 0; for (const f of fits){ best = Math.max(best, f); sum += f; }
+  const sorted = [...fits].sort((a, b) => a - b), med = sorted[n >> 1], mean = sum / n;
+  S.record = Math.max(S.record, best);
+  const detail = S.algo.evolve(fits) || '';
+  S.hist.push({ gen: S.gen, best, mean, med, record: S.record });
+  if (S.algo.diversity) S.divHist.push(S.algo.diversity());
+  S.lastBest = best;
+  addLogRow(S.gen, best, mean, med, detail);
+  S.gen++; S.chartsDirty = true;
+  startGen();
+}
+function addLogRow(g, best, mean, med, detail){
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td>${g}</td><td>${fmt(best)}</td><td>${fmt(mean)}</td><td>${fmt(med)}</td><td>${detail}</td>`;
+  const body = $('#logBody'); body.prepend(tr);
+  while (body.children.length > 300) body.lastChild.remove();
+}
+function leader(){ for (const d of S.dinos) if (d.alive) return d; return null; }
+
+/* ============================ Dibujo del juego ============================ */
+const gameCv = $('#game'), gctx = gameCv.getContext('2d');
+function drawCactus(ctx, o){
+  const n = o.n, cw = o.w / n, top0 = GROUND_Y - o.h;
+  ctx.fillStyle = '#34d399';
+  for (let k = 0; k < n; k++){
+    const x = o.x + k * cw, tw = Math.max(5, cw * 0.42), tx = x + (cw - tw) / 2;
+    ctx.fillRect(tx, top0, tw, o.h);
+    const ay = top0 + o.h * 0.28, ah = o.h * 0.3, aw = Math.max(3, cw * 0.16);
+    ctx.fillRect(x + 1, ay, aw, ah); ctx.fillRect(x + 1, ay + ah - 3, tx - x, 3);
+    ctx.fillRect(x + cw - aw - 1, ay - 5, aw, ah); ctx.fillRect(tx + tw - 1, ay + ah - 8, x + cw - tx - tw, 3);
+  }
+}
+function drawBird(ctx, o){
+  const x = o.x, y = GROUND_Y - o.e - o.h, up = (o.frame >> 3) & 1;
+  ctx.fillStyle = '#f472b6';
+  ctx.fillRect(x + 8, y + 11, 30, 9);
+  ctx.fillRect(x + 2, y + 9, 12, 8);
+  ctx.beginPath(); ctx.moveTo(x + 2, y + 11); ctx.lineTo(x - 6, y + 14); ctx.lineTo(x + 2, y + 16); ctx.fill();
+  ctx.beginPath();
+  if (up){ ctx.moveTo(x + 14, y + 12); ctx.lineTo(x + 30, y + 12); ctx.lineTo(x + 20, y - 2); }
+  else { ctx.moveTo(x + 14, y + 19); ctx.lineTo(x + 30, y + 19); ctx.lineTo(x + 20, y + 30); }
+  ctx.fill();
+  ctx.fillStyle = '#0b1022'; ctx.fillRect(x + 6, y + 11, 2, 2);
+}
+function drawDino(ctx, x, y, duck, col, alpha, frame){
+  ctx.globalAlpha = alpha; ctx.fillStyle = col;
+  const base = GROUND_Y - y, leg = (frame >> 2) & 1, air = y > 0;
+  if (!duck){
+    const t = base - DINO_H;
+    ctx.fillRect(x + 20, t, 20, 14);
+    ctx.fillRect(x + 6, t + 12, 24, 22);
+    ctx.fillRect(x, t + 15, 8, 10);
+    ctx.fillRect(x + 28, t + 20, 7, 3);
+    ctx.fillRect(x + 10, t + 34, 5, air ? 12 : (leg ? 12 : 7));
+    ctx.fillRect(x + 21, t + 34, 5, air ? 12 : (leg ? 7 : 12));
+    ctx.fillStyle = '#0b1022'; ctx.fillRect(x + 30, t + 3, 3, 3);
+  } else {
+    const t = base - DUCK_H;
+    ctx.fillRect(x, t + 6, 40, 13);
+    ctx.fillRect(x + 37, t + 2, 19, 12);
+    ctx.fillRect(x + 8, t + 19, 5, leg ? 7 : 4);
+    ctx.fillRect(x + 22, t + 19, 5, leg ? 4 : 7);
+    ctx.fillStyle = '#0b1022'; ctx.fillRect(x + 47, t + 4, 3, 3);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawGame(){
+  const c = gameCv, dpr = window.devicePixelRatio || 1, cw = c.clientWidth;
+  const tw = Math.round(cw * dpr), th = Math.round(cw * H / W * dpr);
+  if (c.width !== tw || c.height !== th){ c.width = tw; c.height = th; }
+  const ctx = gctx, sc = c.width / W; ctx.setTransform(sc, 0, 0, sc, 0, 0);
+  const w = S.world, dist = w.dist;
+  const grd = ctx.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#0a0f21'); grd.addColorStop(1, '#17223d');
+  ctx.fillStyle = grd; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,.45)';
+  for (let k = 0; k < 45; k++){ const x = ((k * 157.3 - dist * 0.04) % W + W) % W, y = 6 + (k * 53.7) % (GROUND_Y - 80); ctx.fillRect(x, y, 1.6, 1.6); }
+  ctx.fillStyle = 'rgba(148,163,184,.11)';
+  for (let k = 0; k < 5; k++){
+    const x = ((k * 260 - dist * 0.18) % (W + 220) + W + 220) % (W + 220) - 110, y = 30 + (k * 37) % 70;
+    ctx.beginPath(); ctx.ellipse(x, y, 42, 11, 0, 0, Math.PI * 2); ctx.ellipse(x + 22, y - 8, 24, 10, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#475569'; ctx.fillRect(0, GROUND_Y, W, 2);
+  ctx.fillStyle = '#334155';
+  for (let k = 0; k < 60; k++){ const x = ((k * 97.1 - dist) % W + W) % W; ctx.fillRect(x, GROUND_Y + 6 + (k * 13) % 22, 3 + (k % 4), 1.5); }
+  for (const o of w.obs) o.type === 'bird' ? drawBird(ctx, o) : drawCactus(ctx, o);
+
+  const frame = w.tick, L = leader(), algo = S.algo, onlyL = $('#onlyLeader').checked;
+  const nAlive = S.alive, baseA = nAlive > 200 ? 0.22 : nAlive > 60 ? 0.3 : 0.45;
+  if (!onlyL){
+    for (const g of S.ghosts) drawDino(ctx, g.x, g.y, g.duck, '#64748b', 0.18, 0);
+    for (const d of S.dinos){
+      if (!d.alive || d === L) continue;
+      drawDino(ctx, DINO_X, d.y, d.duck, algo.colorOf(d.i) || '#5eead4', baseA, frame + d.i);
+    }
+  }
+  if (L){
+    if ($('#sensors').checked){
+      const up = w.upcoming(), ey = GROUND_Y - L.y - L.h + 6, ex = DINO_X + L.w - 4;
+      ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2;
+      up.forEach((o, k) => {
+        ctx.strokeStyle = k === 0 ? 'rgba(251,191,36,.85)' : 'rgba(251,191,36,.35)';
+        ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(o.x, GROUND_Y - o.e - o.h / 2); ctx.stroke();
+      });
+      ctx.setLineDash([]);
+    }
+    ctx.shadowColor = algo.colorOf(L.i) || '#5eead4'; ctx.shadowBlur = 14;
+    drawDino(ctx, DINO_X, L.y, L.duck, algo.colorOf(L.i) || '#a7f3d0', 1, frame);
+    ctx.shadowBlur = 0;
+  }
+  ctx.font = '600 13px ui-monospace,Consolas,monospace'; ctx.fillStyle = 'rgba(226,232,240,.85)'; ctx.textAlign = 'right';
+  ctx.fillText(`${String(w.score).padStart(5, '0')}`, W - 14, 22);
+  ctx.fillStyle = 'rgba(148,163,184,.8)'; ctx.fillText(`ÉPOCA ${S.gen}`, W - 14, 40);
+  ctx.textAlign = 'left';
+  if (S.paused){ ctx.fillStyle = 'rgba(7,11,22,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#e2e8f0'; ctx.font = '700 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('EN PAUSA', W / 2, H / 2); ctx.textAlign = 'left'; }
+}
+
+/* ============================ Dibujo de la red ============================ */
+const netCv = $('#net');
+function setupCv(c, h){
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)){ c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.style.height = h + 'px'; }
+  const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return [ctx, w, h];
+}
+function drawNet(){
+  const L = leader(), brain = S.algo.brains[L ? L.i : 0];
+  const lay = brain.layout();
+  const maxRows = Math.max(...lay.nodes.map(n => n.nrow));
+  const h = Math.max(260, Math.min(460, maxRows * 26 + 30));
+  const [ctx, w] = setupCv(netCv, h);
+  ctx.clearRect(0, 0, w, h);
+  const pl = 74, pr = 74, pt = 16, pb = 16;
+  const r = clamp((h - pt - pb) / maxRows / 2.8, 3, 8);
+  const pos = lay.nodes.map(n => {
+    const x = pl + (lay.cols <= 1 ? 0 : n.col / (lay.cols - 1)) * (w - pl - pr);
+    const y = pt + (n.row + 0.5) * (h - pt - pb) / n.nrow;
+    return [x, y];
+  });
+  for (const e of lay.edges){
+    const a = pos[e.s], b = pos[e.t];
+    if (!e.en){ ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(148,163,184,.18)'; ctx.lineWidth = 1; }
+    else {
+      const sig = Math.min(1, Math.abs(e.w * brain.act(lay.nodes[e.s].ref)));
+      const al = 0.1 + 0.85 * sig;
+      ctx.strokeStyle = e.w > 0 ? `rgba(74,222,128,${al})` : `rgba(248,113,113,${al})`;
+      ctx.lineWidth = 0.6 + Math.min(3, Math.abs(e.w) * 0.8);
+    }
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]);
+    const mx = (a[0] + b[0]) / 2; ctx.bezierCurveTo(mx, a[1], mx, b[1], b[0], b[1]);
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.font = '11px system-ui'; ctx.textBaseline = 'middle';
+  lay.nodes.forEach((n, i) => {
+    const [x, y] = pos[i], v = brain.act(n.ref);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#0b1224'; ctx.fill();
+    let fill;
+    if (n.kind === 'out') fill = `rgba(94,234,212,${0.15 + 0.85 * clamp(v, 0, 1)})`;
+    else { const t = clamp(v, -1, 1); fill = t >= 0 ? `rgba(250,204,21,${0.12 + 0.88 * t})` : `rgba(96,165,250,${0.12 - 0.88 * t})`; }
+    ctx.fillStyle = fill; ctx.fill();
+    ctx.lineWidth = n.kind === 'out' && v > 0.5 ? 2.2 : 1;
+    ctx.strokeStyle = n.kind === 'out' && v > 0.5 ? '#5eead4' : '#475569'; ctx.stroke();
+    if (n.kind === 'in'){ ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'right'; ctx.fillText(n.label, x - r - 5, y); }
+    if (n.kind === 'out'){ ctx.fillStyle = v > 0.5 ? '#5eead4' : '#cbd5e1'; ctx.textAlign = 'left'; ctx.fillText(`${n.label} ${v.toFixed(2)}`, x + r + 5, y); }
+  });
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  if (S.frame % 10 === 0){
+    const hid = lay.nodes.filter(n => n.kind === 'hid').length, en = lay.edges.filter(e => e.en).length;
+    const sp = S.key === 'neat' ? ` · especie <span style="color:${spColor(brain.g.sp)}">#${brain.g.sp}</span>` : '';
+    $('#netInfo').innerHTML = `Dino #${L ? L.i : 0}: <b>${hid}</b> neuronas ocultas · <b>${en}</b> conexiones activas${sp}`;
+  }
+}
+
+/* ============================ Gráficas ============================ */
+function niceMax(v){ if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
+function chartFrame(ctx, w, h, pl, pr, pt, pb, maxY, n, yFmt){
+  ctx.font = '10.5px system-ui'; ctx.fillStyle = '#64748b'; ctx.strokeStyle = '#1e2a47'; ctx.lineWidth = 1;
+  for (let k = 0; k <= 4; k++){
+    const y = pt + (h - pt - pb) * k / 4;
+    ctx.beginPath(); ctx.moveTo(pl, y); ctx.lineTo(w - pr, y); ctx.stroke();
+    ctx.textAlign = 'right'; ctx.fillText(yFmt(maxY * (1 - k / 4)), pl - 6, y + 3);
+  }
+  ctx.textAlign = 'left'; ctx.fillText('1', pl, h - 6);
+  ctx.textAlign = 'right'; ctx.fillText(`época ${n}`, w - pr, h - 6); ctx.textAlign = 'left';
+}
+function legend(ctx, items, x, y){
+  ctx.font = '11px system-ui';
+  for (const [label, col, dash] of items){
+    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash(dash ? [4, 3] : []);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 14, y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#cbd5e1'; ctx.fillText(label, x + 18, y + 4); x += ctx.measureText(label).width + 34;
+  }
+}
+function lineChart(c, series, items, yFmt = v => fmt(v)){
+  const [ctx, w, h] = setupCv(c, 210); ctx.clearRect(0, 0, w, h);
+  const pl = 48, pr = 10, pt = 26, pb = 22, n = series[0].data.length;
+  if (!n){ ctx.fillStyle = '#64748b'; ctx.font = '12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Esperando a que termine la primera época…', w / 2, h / 2); ctx.textAlign = 'left'; return; }
+  let maxY = 0; for (const s of series) for (const v of s.data) maxY = Math.max(maxY, v);
+  maxY = niceMax(maxY);
+  chartFrame(ctx, w, h, pl, pr, pt, pb, maxY, n, yFmt);
+  const X = i => pl + (n === 1 ? 0.5 : i / (n - 1)) * (w - pl - pr), Y = v => pt + (1 - v / maxY) * (h - pt - pb);
+  for (const s of series){
+    if (s.fill){
+      ctx.beginPath(); ctx.moveTo(X(0), Y(0)); s.data.forEach((v, i) => ctx.lineTo(X(i), Y(v))); ctx.lineTo(X(n - 1), Y(0)); ctx.closePath();
+      ctx.fillStyle = s.fill; ctx.fill();
+    }
+    ctx.beginPath(); s.data.forEach((v, i) => i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)));
+    ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.8; ctx.setLineDash(s.dash ? [4, 3] : []); ctx.stroke(); ctx.setLineDash([]);
+    if (n === 1){ ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(X(0), Y(s.data[0]), 3, 0, 7); ctx.fill(); }
+  }
+  legend(ctx, items, pl, 11);
+}
+function speciesChart(c, hist){
+  const [ctx, w, h] = setupCv(c, 210); ctx.clearRect(0, 0, w, h);
+  const pl = 48, pr = 10, pt = 26, pb = 22, n = hist.length;
+  if (!n){ ctx.fillStyle = '#64748b'; ctx.font = '12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('Esperando a que termine la primera época…', w / 2, h / 2); ctx.textAlign = 'left'; return; }
+  chartFrame(ctx, w, h, pl, pr, pt, pb, 100, n, v => Math.round(v) + '%');
+  const bw = (w - pl - pr) / n, ph = h - pt - pb;
+  hist.forEach((col, i) => {
+    const tot = col.reduce((a, s) => a + s.n, 0); let acc = 0;
+    for (const s of col){
+      const hh = s.n / tot * ph;
+      ctx.fillStyle = spColor(s.id); ctx.globalAlpha = 0.85;
+      ctx.fillRect(pl + i * bw, pt + acc, bw + 0.6, hh); acc += hh;
+    }
+  });
+  ctx.globalAlpha = 1;
+  ctx.font = '11px system-ui'; ctx.fillStyle = '#cbd5e1';
+  ctx.fillText(`Proporción de la población por especie · ${hist[n - 1].length} especies vivas`, pl, 14);
+}
+function drawCharts(){
+  const H = S.hist;
+  lineChart($('#chartFit'), [
+    { data: H.map(x => x.record), color: '#fbbf24', dash: true, width: 1.2 },
+    { data: H.map(x => x.mean), color: '#60a5fa', fill: 'rgba(96,165,250,.10)' },
+    { data: H.map(x => x.best), color: '#5eead4', width: 2.2 },
+  ], [['Mejor', '#5eead4'], ['Media', '#60a5fa'], ['Récord', '#fbbf24', true]]);
+  if (S.key === 'neat'){
+    $('#chart2Title').textContent = 'Especiación (NEAT)';
+    speciesChart($('#chart2'), S.algo.spHist);
+  } else {
+    $('#chart2Title').textContent = 'Diversidad genética';
+    lineChart($('#chart2'), [{ data: S.divHist, color: '#c084fc', fill: 'rgba(192,132,252,.12)' }],
+      [['σ media de los pesos en la población', '#c084fc']], v => v.toFixed(2));
+  }
+}
+
+/* ============================ Interfaz ============================ */
+function renderParams(){
+  const box = $('#params'); box.innerHTML = '';
+  const vals = cfgs[$('#algo').value];
+  for (const p of PARAMS){
+    if (!(p.k in vals)) continue;
+    const row = document.createElement('div'); row.className = 'row';
+    if (p.type === 'select'){
+      row.innerHTML = `<label>${p.label}</label><select>${p.options.map(([v, t]) => `<option value="${v}" ${vals[p.k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+      row.querySelector('select').addEventListener('change', e => vals[p.k] = e.target.value);
+    } else {
+      const show = v => p.pct ? Math.round(v * 100) + '%' : (+v).toString();
+      row.innerHTML = `<label>${p.label} <span>${show(vals[p.k])}</span></label><input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${vals[p.k]}">`;
+      const inp = row.querySelector('input'), sp = row.querySelector('span');
+      inp.addEventListener('input', () => { const v = +inp.value; vals[p.k] = v; sp.textContent = show(v); if (S.algo && S.algo.onParam && S.key === $('#algo').value) S.algo.onParam(p.k, v); });
+    }
+    box.appendChild(row);
+  }
+}
+function updateAlgoUI(){
+  const k = $('#algo').value, A = ALGOS[k];
+  $('#algoDesc').textContent = A.desc;
+  $('#dinoLegend').textContent = A.legend + ' · brillo = líder actual';
+  $('#hidden').disabled = k === 'neat';
+  $('#hiddenRow').style.opacity = k === 'neat' ? 0.5 : 1;
+  $('#hiddenRow').title = k === 'neat' ? 'NEAT hace crecer su propia topología' : '';
+}
+function updateStats(){
+  $('#stGen').textContent = S.gen;
+  $('#stAlive').textContent = `${S.alive}/${S.dinos.length}`;
+  $('#stScore').textContent = fmt(S.world.score);
+  $('#stLast').textContent = S.lastBest === null ? '—' : fmt(S.lastBest);
+  $('#stRecord').textContent = fmt(S.record);
+  $('#stSpeed').textContent = S.world.speed.toFixed(1);
+  $('#algoInfo').innerHTML = S.algo.info();
+}
+function togglePause(){ S.paused = !S.paused; $('#btnPause').textContent = S.paused ? 'Reanudar' : 'Pausa'; }
+function skipGen(){ if (S.alive > 0){ killAll(); endGen(); } }
+
+const sel = $('#algo');
+for (const k in ALGOS){ const o = document.createElement('option'); o.value = k; o.textContent = ALGOS[k].name; sel.appendChild(o); }
+sel.value = 'neat';
+sel.addEventListener('change', () => { renderParams(); updateAlgoUI(); restart(); });
+$('#pop').addEventListener('input', () => $('#popV').textContent = $('#pop').value);
+$('#pop').addEventListener('change', restart);
+$('#hidden').addEventListener('change', restart);
+$('#speed').addEventListener('change', e => S.speed = e.target.value === 'max' ? 'max' : +e.target.value);
+$('#cap').addEventListener('change', e => S.cap = Math.max(0, +e.target.value || 0));
+$('#same').addEventListener('change', e => S.sameTrack = e.target.checked);
+$('#btnPause').onclick = togglePause;
+$('#btnRestart').onclick = restart;
+$('#btnSkip').onclick = skipGen;
+document.addEventListener('keydown', e => {
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.code === 'Space'){ e.preventDefault(); togglePause(); }
+  if (e.key === 'n' || e.key === 'N') skipGen();
+});
+window.addEventListener('resize', () => S.chartsDirty = true);
+
+S.frame = 0;
+function loop(){
+  if (!S.paused){
+    if (S.speed === 'max'){ const t0 = performance.now(); do { for (let k = 0; k < 20; k++) tick(); } while (performance.now() - t0 < 13); }
+    else for (let k = 0; k < S.speed; k++) tick();
+  }
+  S.frame++;
+  drawGame();
+  drawNet();
+  if (S.chartsDirty){ drawCharts(); S.chartsDirty = false; }
+  if (S.frame % 6 === 0) updateStats();
+  requestAnimationFrame(loop);
+}
+
+renderParams(); updateAlgoUI(); restart(); updateStats();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
