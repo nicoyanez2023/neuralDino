@@ -60,7 +60,7 @@ footer{color:var(--muted);text-align:center;padding:0 0 24px;font-size:12px}
 <body>
 <header>
   <h1>Neural<span>Dino</span></h1>
-  <div class="sub">Neuroevolución en tiempo real: una población de dinosaurios aprende a esquivar obstáculos, época tras época.</div>
+  <div class="sub">Neuroevolución en tiempo real: una población de dinosaurios o pájaros aprende a esquivar obstáculos, época tras época.</div>
 </header>
 
 <main class="layout">
@@ -95,15 +95,9 @@ footer{color:var(--muted);text-align:center;padding:0 0 24px;font-size:12px}
 
     <div class="card explain">
       <h3>¿Cómo funciona?</h3>
-      Cada dinosaurio está controlado por una red neuronal. Todos los dinos de una época corren en la <b>misma pista</b>; cuando mueren todos, su
+      Cada agente (dinosaurio o pájaro) está controlado por una red neuronal. Todos los agentes de una época juegan en la <b>misma pista</b>; cuando mueren todos, su
       <i>fitness</i> (distancia recorrida) se usa para crear la siguiente generación con el algoritmo seleccionado.
-      <h4>Entradas de la red (sensores)</h4>
-      <ul>
-        <li><b>Distancia</b> al próximo obstáculo, su <b>ancho</b>, <b>alto</b> y <b>elevación</b> (los pájaros vuelan a tres alturas).</li>
-        <li><b>Velocidad</b> del juego, <b>altura</b> y <b>velocidad vertical</b> del dino, y distancia al <b>segundo</b> obstáculo.</li>
-      </ul>
-      <h4>Salidas</h4>
-      <ul><li><b>Saltar</b> (si &gt; 0.5) y <b>Agacharse</b> (si &gt; 0.5; en el aire acelera la caída).</li></ul>
+      <div id="gameExplain"></div>
       <h4>Algoritmos disponibles</h4>
       <ul>
         <li><b>Algoritmo genético</b>: topología fija, pesos como cromosoma, torneo + cruce + mutación + elitismo.</li>
@@ -119,6 +113,9 @@ footer{color:var(--muted);text-align:center;padding:0 0 24px;font-size:12px}
 
   <aside class="stack">
     <div class="card">
+      <h3>Juego</h3>
+      <select id="gameSel"></select>
+      <hr class="sep">
       <h3>Algoritmo</h3>
       <select id="algo"></select>
       <p class="desc" id="algoDesc"></p>
@@ -199,9 +196,8 @@ const fmt = x => Math.round(x).toLocaleString('es');
 const W = 900, H = 260, GROUND_Y = 222, DINO_X = 70;
 const GRAVITY = 0.75, JUMP_V = 13.2, START_SPEED = 6, MAX_SPEED = 15, ACCEL = 0.0012;
 const DINO_W = 40, DINO_H = 46, DUCK_W = 56, DUCK_H = 26;
-const N_IN = 8, N_OUT = 2;
-const IN_LABELS = ['Distancia', 'Ancho', 'Alto', 'Elevación', 'Velocidad', 'Altura', 'Vel. vert.', 'Dist. 2º'];
-const OUT_LABELS = ['Saltar', 'Agachar'];
+// Dimensiones de la red: dependen del juego activo (ver setGame)
+let N_IN = 8, N_OUT = 2, N_FIX = 11, IN_LABELS = [], OUT_LABELS = [], GAME = null;
 
 class World {
   constructor(seed){ this.rng = mulberry32(seed); this.tick = 0; this.speed = START_SPEED; this.dist = 0; this.obs = []; this.toNext = 350; }
@@ -249,6 +245,46 @@ class Dino {
     return DINO_X + m < o.x + o.w - m && DINO_X + this.w - m > o.x + m &&
            this.y + m < o.e + o.h - m && this.y + this.h - m > o.e + m;
   }
+}
+
+/* ---------- Juego 2: pájaro que aletea entre columnas ---------- */
+const FW = 900, FH = 420, F_GROUND = 392, BIRD_X = 170, BIRD_R = 12, F_GRAV = 0.42, FLAP_V = -7.4;
+class FlapWorld {
+  constructor(seed){ this.rng = mulberry32(seed); this.tick = 0; this.speed = 3.5; this.dist = 0; this.pipes = []; this.toNext = 0; this.passed = 0; }
+  get score(){ return Math.floor(this.dist / 10); }
+  step(){
+    this.tick++;
+    this.speed = Math.min(6, 3.8 + this.tick * 0.0005);
+    this.dist += this.speed;
+    for (const p of this.pipes){
+      p.x -= this.speed;
+      if (!p.passed && p.x + p.w < BIRD_X - BIRD_R){ p.passed = true; this.passed++; }
+    }
+    while (this.pipes.length && this.pipes[0].x + this.pipes[0].w < -10) this.pipes.shift();
+    this.toNext -= this.speed;
+    if (this.toNext <= 0){ this.spawn(); this.toNext = 245 + this.rng() * 60; }
+  }
+  spawn(){
+    const gap = Math.max(100, 132 - this.passed);
+    const last = this.pipes.length ? (this.pipes[this.pipes.length - 1].top + this.pipes[this.pipes.length - 1].bot) / 2 : F_GROUND / 2;
+    const lo = 45 + gap / 2, hi = F_GROUND - 45 - gap / 2;
+    // el hueco salta con fuerza respecto al anterior: obliga a subir y bajar con precisión
+    let c = lo + this.rng() * (hi - lo);
+    if (Math.abs(c - last) < 70) c = last < (lo + hi) / 2 ? Math.min(hi, last + 70 + this.rng() * 60) : Math.max(lo, last - 70 - this.rng() * 60);
+    this.pipes.push({ x: FW + 20, w: 64, top: c - gap / 2, bot: c + gap / 2, passed: false });
+  }
+  upcoming(){ const res = []; for (const p of this.pipes){ if (p.x + p.w > BIRD_X - BIRD_R){ res.push(p); if (res.length === 2) break; } } return res; }
+}
+class Bird {
+  constructor(i){ this.i = i; this.y = FH * 0.42; this.vy = 0; this.cd = 0; this.flapT = 0; this.alive = true; this.fitness = 0; }
+  act(flap){
+    if (this.cd > 0) this.cd--;
+    if (flap && this.cd === 0){ this.vy = FLAP_V; this.cd = 6; this.flapT = 8; }
+    if (this.flapT > 0) this.flapT--;
+    this.vy = Math.min(10, this.vy + F_GRAV);
+    this.y += this.vy;
+  }
+  hits(p){ const r = BIRD_R * 0.8; return BIRD_X + r > p.x && BIRD_X - r < p.x + p.w && (this.y - r < p.top || this.y + r > p.bot); }
 }
 
 /* ============================ Red neuronal fija (MLP) ============================ */
@@ -463,7 +499,7 @@ class Hill extends VecBase {
 }
 
 /* ============================ NEAT ============================ */
-const N_FIX = N_IN + 1 + N_OUT; // entradas + bias + salidas (ids 0..N_FIX-1)
+// N_FIX = entradas + bias + salidas (ids 0..N_FIX-1), según el juego activo
 
 class NeatNet {
   constructor(g){
@@ -608,8 +644,8 @@ class Neat {
       sp.members.push(g);
     }
     this.species = this.species.filter(s => s.members.length);
-    if (this.species.length < c.targetSpecies) this.thr = Math.max(0.3, this.thr - 0.15);
-    else if (this.species.length > c.targetSpecies) this.thr += 0.15;
+    // umbral adaptativo: se mueve en proporción a lo lejos que estamos del nº de especies objetivo
+    this.thr = Math.max(0.3, this.thr + clamp((this.species.length - c.targetSpecies) * 0.05, -0.3, 0.4));
     for (const s of this.species){
       let mx = 0, sum = 0;
       for (const g of s.members){ mx = Math.max(mx, g.fitness); sum += g.fitness; }
@@ -663,7 +699,7 @@ class Neat {
 const ALGOS = {
   neat: { name: 'NEAT — Neuroevolución de topologías aumentadas', cls: Neat,
     desc: 'Evoluciona a la vez los pesos y la estructura de la red. Parte de redes mínimas y añade neuronas y conexiones con marcas históricas (innovaciones). La especiación con fitness compartido protege las innovaciones recientes.',
-    legend: 'Color = especie del dino' },
+    legend: 'Color = especie del agente' },
   ga: { name: 'Algoritmo genético (topología fija)', cls: GA,
     desc: 'Los pesos de una red de arquitectura fija forman el cromosoma. Selección por torneo, cruce, mutación gaussiana y elitismo.',
     legend: 'Dorado = élite de la época anterior' },
@@ -728,36 +764,30 @@ function restart(){
 }
 function startGen(){
   const seed = S.sameTrack ? 1337 : (S.baseSeed + S.gen * 7919) >>> 0;
-  S.world = new World(seed);
-  S.dinos = S.algo.brains.map((b, i) => new Dino(i));
+  S.world = new GAME.World(seed);
+  S.dinos = S.algo.brains.map((b, i) => new GAME.Agent(i));
   S.alive = S.dinos.length; S.ghosts = [];
 }
 function tick(){
-  const w = S.world; w.step();
-  const up = w.upcoming(), o1 = up[0], o2 = up[1], inp = S.inp, rx = DINO_X + DINO_W;
-  inp[0] = o1 ? clamp((o1.x - rx) / 600, -0.2, 1) : 1;
-  inp[1] = o1 ? o1.w / 80 : 0;
-  inp[2] = o1 ? o1.h / 50 : 0;
-  inp[3] = o1 ? o1.e / 60 : 0;
-  inp[4] = (w.speed - START_SPEED) / (MAX_SPEED - START_SPEED);
-  inp[7] = o2 ? clamp((o2.x - rx) / 900, 0, 1) : 1;
-  const brains = S.algo.brains;
+  const G = GAME, w = S.world; w.step();
+  const inp = S.inp, up = G.prep(w, inp), brains = S.algo.brains;
   for (const d of S.dinos){
     if (!d.alive) continue;
-    inp[5] = d.y / 120; inp[6] = d.vy / 14;
-    const out = brains[d.i].activate(inp);
-    const j = out[0] > 0.5;
-    d.act(j, !j && out[1] > 0.5);
-    if ((o1 && d.hits(o1)) || (o2 && d.hits(o2))){
-      d.alive = false; d.fitness = w.dist / 10; S.alive--;
-      if (S.ghosts.length < 80) S.ghosts.push({ x: DINO_X, y: d.y, duck: d.duck, i: d.i });
+    G.senseAgent(w, d, inp, up);
+    G.control(d, brains[d.i].activate(inp));
+    if (G.dead(w, d, up)){
+      d.alive = false; d.fitness = G.fitness(w, d); S.alive--;
+      if (S.ghosts.length < 80) S.ghosts.push({ x: G.agentX, y: d.y, vy: d.vy, duck: d.duck, i: d.i });
     }
   }
-  if (S.ghosts.length){ for (const g of S.ghosts) g.x -= w.speed; if (S.ghosts[0].x < -70) S.ghosts = S.ghosts.filter(g => g.x > -70); }
+  if (S.ghosts.length){
+    for (const g of S.ghosts){ g.x -= w.speed; if (G.ghostFall){ g.vy = Math.min(12, g.vy + 0.6); g.y += g.vy; } }
+    if (S.ghosts[0].x < -70) S.ghosts = S.ghosts.filter(g => g.x > -70);
+  }
   if (S.cap > 0 && w.score >= S.cap && S.alive > 0) killAll();
   if (S.alive === 0) endGen();
 }
-function killAll(){ for (const d of S.dinos) if (d.alive){ d.alive = false; d.fitness = S.world.dist / 10; } S.alive = 0; }
+function killAll(){ for (const d of S.dinos) if (d.alive){ d.alive = false; d.fitness = GAME.fitness(S.world, d); } S.alive = 0; }
 function endGen(){
   const fits = S.dinos.map(d => d.fitness), n = fits.length;
   let best = 0, sum = 0; for (const f of fits){ best = Math.max(best, f); sum += f; }
@@ -826,54 +856,198 @@ function drawDino(ctx, x, y, duck, col, alpha, frame){
   }
   ctx.globalAlpha = 1;
 }
-function drawGame(){
-  const c = gameCv, dpr = window.devicePixelRatio || 1, cw = c.clientWidth;
-  const tw = Math.round(cw * dpr), th = Math.round(cw * H / W * dpr);
-  if (c.width !== tw || c.height !== th){ c.width = tw; c.height = th; }
-  const ctx = gctx, sc = c.width / W; ctx.setTransform(sc, 0, 0, sc, 0, 0);
-  const w = S.world, dist = w.dist;
-  const grd = ctx.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#0a0f21'); grd.addColorStop(1, '#17223d');
-  ctx.fillStyle = grd; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = 'rgba(255,255,255,.45)';
-  for (let k = 0; k < 45; k++){ const x = ((k * 157.3 - dist * 0.04) % W + W) % W, y = 6 + (k * 53.7) % (GROUND_Y - 80); ctx.fillRect(x, y, 1.6, 1.6); }
-  ctx.fillStyle = 'rgba(148,163,184,.11)';
-  for (let k = 0; k < 5; k++){
-    const x = ((k * 260 - dist * 0.18) % (W + 220) + W + 220) % (W + 220) - 110, y = 30 + (k * 37) % 70;
-    ctx.beginPath(); ctx.ellipse(x, y, 42, 11, 0, 0, Math.PI * 2); ctx.ellipse(x + 22, y - 8, 24, 10, 0, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.fillStyle = '#475569'; ctx.fillRect(0, GROUND_Y, W, 2);
-  ctx.fillStyle = '#334155';
-  for (let k = 0; k < 60; k++){ const x = ((k * 97.1 - dist) % W + W) % W; ctx.fillRect(x, GROUND_Y + 6 + (k * 13) % 22, 3 + (k % 4), 1.5); }
-  for (const o of w.obs) o.type === 'bird' ? drawBird(ctx, o) : drawCactus(ctx, o);
+function drawFlapBird(ctx, x, y, vy, col, alpha, flapT){
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.rotate(clamp(vy / 14, -0.5, 0.9));
+  ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(0, 0, BIRD_R + 2, BIRD_R, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  ctx.beginPath(); ctx.ellipse(-4, flapT > 0 ? -6 : 3, 8, 4, flapT > 0 ? -0.5 : 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(6, -4, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#0b1022'; ctx.beginPath(); ctx.arc(7.5, -4, 1.8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fb923c'; ctx.beginPath(); ctx.moveTo(BIRD_R, -1); ctx.lineTo(BIRD_R + 9, 2); ctx.lineTo(BIRD_R, 5); ctx.fill();
+  ctx.restore();
+}
+function drawPillar(ctx, x, w, y0, y1, capAtBottom){
+  if (y1 <= y0) return;
+  const g = ctx.createLinearGradient(x, 0, x + w, 0);
+  g.addColorStop(0, '#4c1d95'); g.addColorStop(0.45, '#a78bfa'); g.addColorStop(1, '#3b0f80');
+  ctx.fillStyle = g; ctx.fillRect(x, y0, w, y1 - y0);
+  ctx.fillStyle = 'rgba(15,10,40,.25)';
+  for (let yy = y0 + 18; yy < y1 - 4; yy += 24) ctx.fillRect(x, yy, w, 2);
+  const cy = capAtBottom ? y1 - 14 : y0;
+  ctx.fillStyle = '#c4b5fd'; ctx.fillRect(x - 5, cy, w + 10, 14);
+  ctx.fillStyle = '#6d28d9'; ctx.fillRect(x - 5, capAtBottom ? cy + 11 : cy, w + 10, 3);
+}
 
-  const frame = w.tick, L = leader(), algo = S.algo, onlyL = $('#onlyLeader').checked;
-  const nAlive = S.alive, baseA = nAlive > 200 ? 0.22 : nAlive > 60 ? 0.3 : 0.45;
-  if (!onlyL){
-    for (const g of S.ghosts) drawDino(ctx, g.x, g.y, g.duck, '#64748b', 0.18, 0);
-    for (const d of S.dinos){
-      if (!d.alive || d === L) continue;
-      drawDino(ctx, DINO_X, d.y, d.duck, algo.colorOf(d.i) || '#5eead4', baseA, frame + d.i);
-    }
-  }
-  if (L){
-    if ($('#sensors').checked){
-      const up = w.upcoming(), ey = GROUND_Y - L.y - L.h + 6, ex = DINO_X + L.w - 4;
-      ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2;
-      up.forEach((o, k) => {
-        ctx.strokeStyle = k === 0 ? 'rgba(251,191,36,.85)' : 'rgba(251,191,36,.35)';
-        ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(o.x, GROUND_Y - o.e - o.h / 2); ctx.stroke();
-      });
-      ctx.setLineDash([]);
-    }
-    ctx.shadowColor = algo.colorOf(L.i) || '#5eead4'; ctx.shadowBlur = 14;
-    drawDino(ctx, DINO_X, L.y, L.duck, algo.colorOf(L.i) || '#a7f3d0', 1, frame);
-    ctx.shadowBlur = 0;
-  }
+/* ============================ Definición de los juegos ============================ */
+const GAMES = {
+  dino: {
+    name: 'Dinosaurio — saltar obstáculos', W, H, World, Agent: Dino, agentX: DINO_X, ghostFall: false,
+    IN: ['Distancia', 'Ancho', 'Alto', 'Elevación', 'Velocidad', 'Altura', 'Vel. vert.', 'Dist. 2º'],
+    OUT: ['Saltar', 'Agachar'],
+    explain: `<h4>Entradas de la red (sensores)</h4><ul>
+        <li><b>Distancia</b> al próximo obstáculo, su <b>ancho</b>, <b>alto</b> y <b>elevación</b> (los pájaros vuelan a tres alturas).</li>
+        <li><b>Velocidad</b> del juego, <b>altura</b> y <b>velocidad vertical</b> del dino, y distancia al <b>segundo</b> obstáculo.</li></ul>
+      <h4>Salidas</h4><ul><li><b>Saltar</b> (si &gt; 0.5) y <b>Agacharse</b> (si &gt; 0.5; en el aire acelera la caída).</li></ul>`,
+    prep(w, inp){
+      const up = w.upcoming(), o1 = up[0], o2 = up[1], rx = DINO_X + DINO_W;
+      inp[0] = o1 ? clamp((o1.x - rx) / 600, -0.2, 1) : 1;
+      inp[1] = o1 ? o1.w / 80 : 0;
+      inp[2] = o1 ? o1.h / 50 : 0;
+      inp[3] = o1 ? o1.e / 60 : 0;
+      inp[4] = (w.speed - START_SPEED) / (MAX_SPEED - START_SPEED);
+      inp[7] = o2 ? clamp((o2.x - rx) / 900, 0, 1) : 1;
+      return up;
+    },
+    senseAgent(w, d, inp){ inp[5] = d.y / 120; inp[6] = d.vy / 14; },
+    control(d, out){ const j = out[0] > 0.5; d.act(j, !j && out[1] > 0.5); },
+    dead(w, d, up){ return (up[0] && d.hits(up[0])) || (up[1] && d.hits(up[1])); },
+    fitness(w){ return w.dist / 10; },
+    draw(ctx, w, L, o){
+      const dist = w.dist;
+      const grd = ctx.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#0a0f21'); grd.addColorStop(1, '#17223d');
+      ctx.fillStyle = grd; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(255,255,255,.45)';
+      for (let k = 0; k < 45; k++){ const x = ((k * 157.3 - dist * 0.04) % W + W) % W, y = 6 + (k * 53.7) % (GROUND_Y - 80); ctx.fillRect(x, y, 1.6, 1.6); }
+      ctx.fillStyle = 'rgba(148,163,184,.11)';
+      for (let k = 0; k < 5; k++){
+        const x = ((k * 260 - dist * 0.18) % (W + 220) + W + 220) % (W + 220) - 110, y = 30 + (k * 37) % 70;
+        ctx.beginPath(); ctx.ellipse(x, y, 42, 11, 0, 0, Math.PI * 2); ctx.ellipse(x + 22, y - 8, 24, 10, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#475569'; ctx.fillRect(0, GROUND_Y, W, 2);
+      ctx.fillStyle = '#334155';
+      for (let k = 0; k < 60; k++){ const x = ((k * 97.1 - dist) % W + W) % W; ctx.fillRect(x, GROUND_Y + 6 + (k * 13) % 22, 3 + (k % 4), 1.5); }
+      for (const ob of w.obs) ob.type === 'bird' ? drawBird(ctx, ob) : drawCactus(ctx, ob);
+      const frame = w.tick;
+      if (!o.onlyL){
+        for (const g of S.ghosts) drawDino(ctx, g.x, g.y, g.duck, '#64748b', 0.18, 0);
+        for (const d of S.dinos){ if (d.alive && d !== L) drawDino(ctx, DINO_X, d.y, d.duck, o.col(d.i), o.baseA, frame + d.i); }
+      }
+      if (!L) return;
+      if (o.sensors){
+        const ey = GROUND_Y - L.y - L.h + 6, ex = DINO_X + L.w - 4;
+        ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2;
+        w.upcoming().forEach((ob, k) => {
+          ctx.strokeStyle = k === 0 ? 'rgba(251,191,36,.85)' : 'rgba(251,191,36,.35)';
+          ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ob.x, GROUND_Y - ob.e - ob.h / 2); ctx.stroke();
+        });
+        ctx.setLineDash([]);
+      }
+      ctx.shadowColor = o.col(L.i); ctx.shadowBlur = 14;
+      drawDino(ctx, DINO_X, L.y, L.duck, o.col(L.i), 1, frame);
+      ctx.shadowBlur = 0;
+    },
+  },
+
+  flappy: {
+    name: 'Pájaro — aletear entre columnas', W: FW, H: FH, World: FlapWorld, Agent: Bird, agentX: BIRD_X, ghostFall: true,
+    IN: ['Altura', 'Vel. vert.', 'Dist. columna', 'Borde sup.', 'Borde inf.', 'Hueco sig.'],
+    OUT: ['Aletear'],
+    explain: `<h4>Entradas de la red (sensores)</h4><ul>
+        <li><b>Altura</b> y <b>velocidad vertical</b> del pájaro.</li>
+        <li><b>Distancia</b> horizontal a la próxima columna y posición relativa de los <b>bordes superior e inferior</b> de su hueco.</li>
+        <li>Posición relativa del centro del <b>hueco siguiente</b>.</li></ul>
+      <h4>Salidas</h4><ul><li><b>Aletear</b> (si &gt; 0.5). Muere al chocar con una columna, el suelo o el techo.
+        El fitness premia la distancia y penaliza ligeramente morir lejos del hueco.</li></ul>`,
+    prep(w, inp){
+      const up = w.upcoming(), p = up[0];
+      inp[2] = p ? clamp((p.x - BIRD_X) / 400, -0.3, 1) : 1;
+      return up;
+    },
+    senseAgent(w, d, inp, up){
+      const p = up[0], q = up[1];
+      const top = p ? p.top : FH * 0.42 - 70, bot = p ? p.bot : FH * 0.42 + 70;
+      inp[0] = d.y / F_GROUND; inp[1] = d.vy / 10;
+      inp[3] = (top - d.y) / 200; inp[4] = (bot - d.y) / 200;
+      inp[5] = q ? ((q.top + q.bot) / 2 - d.y) / 200 : 0;
+    },
+    control(d, out){ d.act(out[0] > 0.5); },
+    dead(w, d, up){
+      if (d.y - BIRD_R < 0 || d.y + BIRD_R > F_GROUND) return true;
+      return (up[0] && d.hits(up[0])) || (up[1] && d.hits(up[1]));
+    },
+    fitness(w, d){
+      const p = w.upcoming()[0], miss = p ? Math.abs(d.y - (p.top + p.bot) / 2) : 0;
+      return Math.max(0.1, w.dist / 10 - Math.min(40, miss / 6));
+    },
+    draw(ctx, w, L, o){
+      const dist = w.dist;
+      const grd = ctx.createLinearGradient(0, 0, 0, FH);
+      grd.addColorStop(0, '#0c0a24'); grd.addColorStop(0.65, '#251448'); grd.addColorStop(1, '#3b1d5e');
+      ctx.fillStyle = grd; ctx.fillRect(0, 0, FW, FH);
+      ctx.fillStyle = 'rgba(255,255,255,.5)';
+      for (let k = 0; k < 60; k++){ const x = ((k * 157.3 - dist * 0.03) % FW + FW) % FW, y = 6 + (k * 53.7) % 230; ctx.fillRect(x, y, 1.6, 1.6); }
+      ctx.fillStyle = 'rgba(253,230,138,.9)'; ctx.beginPath(); ctx.arc(770, 70, 26, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0f0c29'; ctx.beginPath(); ctx.arc(782, 62, 23, 0, Math.PI * 2); ctx.fill();
+      for (let k = 0; k < 2; k++){
+        ctx.fillStyle = k ? 'rgba(76,29,149,.55)' : 'rgba(46,16,101,.75)';
+        ctx.beginPath(); ctx.moveTo(0, F_GROUND);
+        for (let x = 0; x <= FW; x += 10){
+          const s = x + dist * (0.08 + k * 0.14);
+          ctx.lineTo(x, F_GROUND - (k ? 40 : 75) - 22 * Math.sin(s / (110 - k * 30)) - 12 * Math.sin(s / 47 + k));
+        }
+        ctx.lineTo(FW, F_GROUND); ctx.fill();
+      }
+      for (const p of w.pipes){ drawPillar(ctx, p.x, p.w, 0, p.top, true); drawPillar(ctx, p.x, p.w, p.bot, F_GROUND, false); }
+      ctx.fillStyle = '#1e1b3a'; ctx.fillRect(0, F_GROUND, FW, FH - F_GROUND);
+      ctx.fillStyle = '#a78bfa'; ctx.fillRect(0, F_GROUND, FW, 3);
+      ctx.fillStyle = 'rgba(167,139,250,.25)';
+      for (let k = 0; k < 24; k++){ const x = ((k * 40 - dist) % (FW + 40) + FW + 40) % (FW + 40) - 40; ctx.fillRect(x, F_GROUND + 10, 20, 4); }
+      ctx.font = '800 44px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.16)';
+      ctx.fillText(w.passed, FW / 2, 64); ctx.textAlign = 'left';
+      if (!o.onlyL){
+        for (const g of S.ghosts) if (g.y < FH + 20) drawFlapBird(ctx, g.x, g.y, g.vy, '#64748b', 0.25, 0);
+        for (const d of S.dinos){ if (d.alive && d !== L) drawFlapBird(ctx, BIRD_X, d.y, d.vy, o.col(d.i), o.baseA, d.flapT); }
+      }
+      if (!L) return;
+      if (o.sensors){
+        const up = w.upcoming(), p = up[0], q = up[1];
+        ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2;
+        if (p){
+          ctx.strokeStyle = 'rgba(251,191,36,.85)';
+          ctx.beginPath(); ctx.moveTo(BIRD_X, L.y); ctx.lineTo(p.x, p.top); ctx.moveTo(BIRD_X, L.y); ctx.lineTo(p.x, p.bot); ctx.stroke();
+        }
+        if (q){
+          ctx.strokeStyle = 'rgba(251,191,36,.35)';
+          ctx.beginPath(); ctx.moveTo(BIRD_X, L.y); ctx.lineTo(q.x, (q.top + q.bot) / 2); ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+      ctx.shadowColor = o.col(L.i); ctx.shadowBlur = 16;
+      drawFlapBird(ctx, BIRD_X, L.y, L.vy, o.col(L.i), 1, L.flapT);
+      ctx.shadowBlur = 0;
+    },
+  },
+};
+
+function setGame(key){
+  GAME = GAMES[key];
+  IN_LABELS = GAME.IN; OUT_LABELS = GAME.OUT;
+  N_IN = GAME.IN.length; N_OUT = GAME.OUT.length; N_FIX = N_IN + 1 + N_OUT;
+  S.inp = new Float64Array(N_IN);
+  gameCv.style.aspectRatio = `${GAME.W} / ${GAME.H}`;
+  $('#gameExplain').innerHTML = GAME.explain;
+}
+
+function drawGame(){
+  const G = GAME, c = gameCv, dpr = window.devicePixelRatio || 1, cw = c.clientWidth;
+  const tw = Math.round(cw * dpr), th = Math.round(cw * G.H / G.W * dpr);
+  if (c.width !== tw || c.height !== th){ c.width = tw; c.height = th; }
+  const ctx = gctx, sc = c.width / G.W; ctx.setTransform(sc, 0, 0, sc, 0, 0);
+  const w = S.world, L = leader(), algo = S.algo, nAlive = S.alive;
+  G.draw(ctx, w, L, {
+    onlyL: $('#onlyLeader').checked, sensors: $('#sensors').checked,
+    baseA: nAlive > 200 ? 0.22 : nAlive > 60 ? 0.3 : 0.45,
+    col: i => algo.colorOf(i) || '#5eead4',
+  });
   ctx.font = '600 13px ui-monospace,Consolas,monospace'; ctx.fillStyle = 'rgba(226,232,240,.85)'; ctx.textAlign = 'right';
-  ctx.fillText(`${String(w.score).padStart(5, '0')}`, W - 14, 22);
-  ctx.fillStyle = 'rgba(148,163,184,.8)'; ctx.fillText(`ÉPOCA ${S.gen}`, W - 14, 40);
+  ctx.fillText(`${String(w.score).padStart(5, '0')}`, G.W - 14, 22);
+  ctx.fillStyle = 'rgba(148,163,184,.8)'; ctx.fillText(`ÉPOCA ${S.gen}`, G.W - 14, 40);
   ctx.textAlign = 'left';
-  if (S.paused){ ctx.fillStyle = 'rgba(7,11,22,.55)'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#e2e8f0'; ctx.font = '700 22px system-ui'; ctx.textAlign = 'center'; ctx.fillText('EN PAUSA', W / 2, H / 2); ctx.textAlign = 'left'; }
+  if (S.paused){
+    ctx.fillStyle = 'rgba(7,11,22,.55)'; ctx.fillRect(0, 0, G.W, G.H);
+    ctx.fillStyle = '#e2e8f0'; ctx.font = '700 22px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText('EN PAUSA', G.W / 2, G.H / 2); ctx.textAlign = 'left';
+  }
 }
 
 /* ============================ Dibujo de la red ============================ */
@@ -928,7 +1102,7 @@ function drawNet(){
   if (S.frame % 10 === 0){
     const hid = lay.nodes.filter(n => n.kind === 'hid').length, en = lay.edges.filter(e => e.en).length;
     const sp = S.key === 'neat' ? ` · especie <span style="color:${spColor(brain.g.sp)}">#${brain.g.sp}</span>` : '';
-    $('#netInfo').innerHTML = `Dino #${L ? L.i : 0}: <b>${hid}</b> neuronas ocultas · <b>${en}</b> conexiones activas${sp}`;
+    $('#netInfo').innerHTML = `Agente #${L ? L.i : 0}: <b>${hid}</b> neuronas ocultas · <b>${en}</b> conexiones activas${sp}`;
   }
 }
 
@@ -1044,6 +1218,12 @@ function updateStats(){
 }
 function togglePause(){ S.paused = !S.paused; $('#btnPause').textContent = S.paused ? 'Reanudar' : 'Pausa'; }
 function skipGen(){ if (S.alive > 0){ killAll(); endGen(); } }
+
+const gsel = $('#gameSel');
+for (const k in GAMES){ const o = document.createElement('option'); o.value = k; o.textContent = GAMES[k].name; gsel.appendChild(o); }
+gsel.value = GAMES[new URLSearchParams(location.search).get('juego')] ? new URLSearchParams(location.search).get('juego') : 'dino';
+gsel.addEventListener('change', () => { setGame(gsel.value); restart(); });
+setGame(gsel.value);
 
 const sel = $('#algo');
 for (const k in ALGOS){ const o = document.createElement('option'); o.value = k; o.textContent = ALGOS[k].name; sel.appendChild(o); }

@@ -3,6 +3,13 @@
 Juego del dinosaurio que salta obstáculos, controlado por **neuroevolución** y con visualización del entrenamiento época a época.
 Todo está en un único `index.html` autocontenido (sin dependencias ni build).
 
+## Juegos
+
+- **Dinosaurio**: salta cactus y se agacha bajo pájaros (8 sensores, 2 salidas: saltar / agacharse).
+- **Pájaro entre columnas** (estilo flappy): aletea para pasar por los huecos (6 sensores, 1 salida: aletear).
+
+Se elige en el selector *Juego* o directamente por URL: `?juego=dino` o `?juego=flappy`.
+
 ## Algoritmos seleccionables
 
 | Algoritmo | Qué evoluciona |
